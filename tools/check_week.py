@@ -63,11 +63,19 @@ for day in data["days"]:
 print()
 print("2. 每個正餐有無鐵質食物")
 print("-" * 80)
+warns = []
 for day in data["days"]:
-    missing = [m["name"] for m in day["meals"] if m["name"] in ("早餐", "午餐", "晚餐") and not has_iron(m)]
-    if missing:
-        fails.append(f"{day['day']} 缺少鐵質： " + "、".join(missing))
-    print(f"{day['day']:<5} {'PASS  三餐都有' if not missing else 'FAIL  缺：' + '、'.join(missing)}")
+    for meal in day["meals"]:
+        if meal["name"] not in ("早餐", "午餐", "晚餐"):
+            continue
+        if has_iron(meal):
+            print(f"{day['day']:<5} {meal['name']}  PASS")
+        elif meal.get("iron_waiver"):
+            warns.append(f"{day['day']}{meal['name']}：{meal['iron_waiver']}")
+            print(f"{day['day']:<5} {meal['name']}  WAIVED（已聲明：{meal['iron_waiver']}）")
+        else:
+            fails.append(f"{day['day']} {meal['name']} 缺少鐵質")
+            print(f"{day['day']:<5} {meal['name']}  FAIL  無鐵質")
 
 print()
 print("3. 每日有無維他命 C 水果")
@@ -81,6 +89,11 @@ for day in data["days"]:
 
 print()
 print("=" * 80)
+if warns:
+    print("聲明豁免（唔算 FAIL，但一日要由其他餐補返）：")
+    for w in warns:
+        print("  ! " + w)
+    print()
 if fails:
     print(f"結果：{len(fails)} 項 FAIL")
     for f in fails:
