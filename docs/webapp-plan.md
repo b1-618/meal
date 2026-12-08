@@ -12,6 +12,8 @@ AI 只負責「聽得明家長講乜、解釋、俾替代建議」，**唔准直
 
 部署：**自架 VPS（Docker + Caddy + SQLite）**，Google OAuth 登入 + `.env` email 白名單；只計小朋友份量，唔做大人餐。
 
+規則：**`ref_data/*.md` 係唯一來源**（年齡營養、儲存、致敏原），build 時 compile 成 JSON；AI 只負責核對／解釋／建議買或替代，唔可以繞過規則。
+
 預計單人 full-time 12-14 週出家庭 beta（6-11m 加固 mode 令內容同驗證多約 2 週）；每週 10 小時就大約 5 個月。
 
 ### 0.1 已定決策（2026-12-08）
@@ -23,6 +25,7 @@ AI 只負責「聽得明家長講乜、解釋、俾替代建議」，**唔准直
 | 年齡 | 6-36 個月；輸入出生日期自動計年齡／band |
 | 份量 | 只計小朋友；唔做大人份量 |
 | AI | DeepSeek，server-side key；只做參謀，plan 由 deterministic core 出 |
+| 規則 | `ref_data/*.md` 固定；build 出 compiled JSON；AI review 只作 advisory |
 
 ---
 
@@ -275,6 +278,13 @@ App：
 
 呢個流程係 **rule-based 先，AI 後**：先用 substitution table 找可行組合；AI 只負責把結果寫成人話同解釋。
 
+### 3.7 不足 → 買咩／替代
+
+- 餐單頂部「營養檢查」卡：✓ 五組齊；如有 gap，寫「蛋白質差 1 湯匙」+ 兩個制：[加一隻蛋] [加入買餸]。
+- 買餸頁：gap 修正自動變成「建議加購」，有 buy-by date；用戶可以 remove。
+- 食譜頁：缺食材時，先顯示「雪櫃有嘅替代」；冇才建議買。
+- 每個建議都顯示「點解」一句；AI 只負責措辭，數字由 server 計。
+
 ---
 
 ## 4. 功能規格（MoSCoW）
@@ -332,10 +342,10 @@ App：
 | `Recipe` | id, nameZh, ageBands[], texture, ingredients[{id,qty,unit}], steps[], yieldPortions, portionUnits, activeMin, totalMin, equipment[], freeze{ok,maxDays,form,reheat}, fridgeDays, tags[] | 40 道 |
 | `Batch` | id, recipeId, cookedAt, portions, storage, useBy, assignedMealIds[] | 一次煮嘅輸出；6-11m 可以係 cube batch |
 | `Meal` | id, date, slot, items[{recipeId?, ingredientId?, portion, state, batchRef?}] | state: fresh/fridge/freezer/cook/ready |
-| `Plan` | id, householdId, weekStart, profileId, meals[], batches[], trips[], warnings[], version | server 存 JSON；可 export |
+| `Plan` | id, householdId, weekStart, profileId, meals[], batches[], trips[], warnings[], refDataVersion, version | server 存 JSON；寫入 refDataVersion；可 export |
 | `InventoryItem` | ingredientId, qty, unit, location, openedAt, bestBefore | 手動或掃描 |
 | `ShoppingItem` | ingredientId, qty, unit, buyBy, tripId, reason, substitutes[], checked | 由 plan 差額產生 |
-| `Rule` | id, appliesTo, severity(block/warn), messageZh, source, version | 資料，不是 code |
+| `Rule` | id, appliesTo, severity, messageZh, source, version | 由 `ref_data/*.md` compile；runtime 只讀 generated JSON |
 
 ### 5.3 核心 schema（節錄）
 
@@ -404,6 +414,8 @@ interface MealItem {
 | 翻熱 | 中心 75°C，只一次 | 食物安全中心／NHS |
 | 室溫 | >4 小時即丟 | 食物安全中心 |
 
+呢啲數字唔係散落 code；全部由 `ref_data/storage/food-safety.md` compile 出嚟。
+
 **衍生規則**：
 - 食用日 − 煮食日 > 2（飯／粥 >1）→ 必須 `freezer`，唔可以 `fridge`。
 - `freezer` → 食用前一晚必須 `thaw`（雪櫃下層）；解凍日 = 食用日 − 1。
@@ -432,7 +444,7 @@ interface MealItem {
 | 質感 | 6-8m | 幼滑糊；7-8m 稠糊／泥蓉；唔好加粒狀 |
 | 質感 | 9-11m | 有顆粒泥蓉；唔好整粒 |
 
-每條 rule 都要有 `source` + `reviewedAt`；UI 可以 tap 睇出處。
+年齡規則由 `ref_data/nutrition/` + `ref_data/allergens/` compile 出嚟。每條 rule 都要有 `source` + `reviewedAt`；UI 可以 tap 睇出處。
 
 ---
 
@@ -477,7 +489,7 @@ planWeek(profile, household, inventory):
 
 ### 6.2 Validator（產品嘅守門員）
 
-輸入：`Plan` + `Targets` + `Rules`。
+輸入：`Plan` + `Targets` + `Rules`（Rules 由 `ref_data/*.md` compile 出嚟，runtime 唔 parse MD）。
 輸出：`{ ok, violations[], warnings[] }`，每個 violation 有 `code`、`messageZh`、`fixHint`。
 
 檢查次序：
@@ -522,6 +534,8 @@ for each ingredient i:
 **目標函數**：`min(採購次數) + λ·浪費風險 + μ·行走距離`。
 如果用戶固定買餸日，就只做「分配 + 過期警告」，唔好硬改日子。
 
+**Gap fixes**：validator 或 AI review 揾到嘅 nutrient／inventory gap，會喺呢一步變成購物項目或替代；存貨夠就唔買。
+
 ### 6.4 備餐時間表
 
 Resource-constrained list scheduling：
@@ -552,13 +566,16 @@ Resource-constrained list scheduling：
 ```
 ┌──────────────────────────────────────────┐
 │  Layer 3  AI（DeepSeek）                  │
-│  聽人話 → 結構化 intent；解釋；替代建議    │
+│  聽人話；核對 ref_data；解釋；gap 建議     │
 ├──────────────────────────────────────────┤
 │  Layer 2  Validator（硬規則）             │
 │  安全、份量、儲存、頻率、質感              │
 ├──────────────────────────────────────────┤
 │  Layer 1  Planner（確定性）               │
 │  批次、餐次、買餸、時間表                  │
+├──────────────────────────────────────────┤
+│  Layer 0  ref_data（MD → compiled JSON）  │
+│  年齡營養、儲存、致敏原；唯讀、有版本       │
 └──────────────────────────────────────────┘
 ```
 
@@ -569,6 +586,7 @@ Resource-constrained list scheduling：
 - 用廣東話解釋「點解呢餐有鐵質」「點解呢樣要星期三買」。
 - 把 validator 嘅錯誤翻譯成家長明白嘅說法。
 - 回答加固問題：「6 個月第一口食乜」「9 個月可以食幾稠」「呢款食材試得未」。
+- **核對 plan 同 ref_data**：列出 nutrient／storage／variety gap，建議買咩或用咩代替。
 
 **AI 唔可以**：
 - 自己作份量、自己決定煮幾耐、自己判斷食物安唔安全。
@@ -576,6 +594,8 @@ Resource-constrained list scheduling：
 - 診斷敏感／病徵／生長問題；亦唔可以決定「BB 應該食幾多」。
 - 直接寫入 plan；一定要經 `validatePlan()`。
 - 喺 6-11m 建議「試多啲」「加少少鹽／蜜糖」「轉鮮奶做主食」。
+- 自己演繹 ref_data 做新規則；只可以用 provided rules + 候選 ingredient IDs。
+- 用 AI review 取代 validator 嘅 hard gate。AI 係第二道網，唔係第一道。
 
 ### 7.2 Tools
 
@@ -583,10 +603,13 @@ Resource-constrained list scheduling：
 |---|---|---|---|
 | `get_profile` | — | 去識別化 profile（年齡 band、敏感、prepDays） | 唔傳生日／姓名 |
 | `get_inventory` | — | 存貨列表 | 只用 id + qty |
+| `get_ref_data` | ageBand, stored? | 對應 rules + `refDataHash` | 只讀 compiled JSON；唔傳整份 MD |
 | `search_recipes` | filters | 候選 recipe 摘要 | 由 DB 搜，唔由 AI 作 |
 | `generate_plan` | constraints | planId + 摘要 | 呼叫 deterministic planner |
 | `validate_plan` | planId | violations[] | 硬 gate |
+| `review_plan_against_ref_data` | planId | gaps[] / fixes[] | advisory；唔改 plan |
 | `substitute_ingredient` | ingredientId, reason | 候選 + 理由 | rule table 先，AI 排序 |
+| `suggest_gap_fix` | gap, inventory | buy / substitute 候選 | 實際份量由 server 計 |
 | `explain` | planId, question | 文字 | 只解釋，不改 plan |
 
 ### 7.3 Request flow
@@ -596,10 +619,13 @@ User → API /ai/plan
   → 1. normalize input（Zod）
   → 2. AI intent parse（JSON mode，temp 0.2）
   → 3. if intent 需要改 plan：
-         planner.generate(constraints) → validate → 如 fail，AI 只可揀 repair 選項
-  → 4. AI 寫 explanation（唔准改數字）
-  → 5. return { planPatch, explanation, warnings }
-  → 6. client apply patch → local validate（雙重）
+         planner.generate(constraints) → validatePlan()（hard gate）
+  → 4. AI review：review_plan_against_ref_data(planId)
+         → gaps[] / fixes[]（advisory；只引用 refDataHash）
+  → 5. server 驗證 fixes → 買／替代 → planner 重算 → validatePlan() 再一次
+  → 6. AI 寫 explanation（唔准改數字）
+  → 7. return { planPatch, gaps, explanation, warnings }
+  → 8. client apply patch → local validate（雙重）
 ```
 
 ### 7.4 Prompt 原則
@@ -608,7 +634,9 @@ System prompt（廣東話）要包含：
 - 角色：「你係幼兒餐單助理，唔係醫生／營養師。」
 - 硬規則：唔准鹽/豉油/蜜糖（<12m）/高水銀魚/未熟；<12m 唔准鮮奶做主食；唔准自己作份量；所有數字來自 tool。
 - 6-11m 額外規則：一次一款新致敏原、少量、早上、隔 2-3 日；有紅疹／嘔吐／呼吸困難 → 停止 + 求醫。
-- 輸出：純 JSON，符合 schema；唔好 markdown。
+- **ref_data 係唯一規則來源**：只可以用 `get_ref_data` 提供嘅 extract；extract 冇寫嘅，答「未確認」，唔好自己補。
+- **Review 只交 gap**：講邊個食物組／邊日／邊個 storage rule 不足；候選 ingredient 只可以用 provided IDs；實際份量、日期由 server 計。
+- 輸出：純 JSON，符合 schema；唔好 markdown；帶 `refDataHash`。
 - 安全升級：敏感、哽噎、持續拒食、病徵 → 「請諮詢母嬰健康院／兒科醫生」。
 - 語氣：短句、廣東話、唔講術語、唔嚇人。
 
@@ -630,11 +658,51 @@ System prompt（廣東話）要包含：
 }
 ```
 
+Review 輸出：
+
+```json
+{
+  "refDataHash": "sha256:...",
+  "verdict": "gaps",
+  "gaps": [
+    {
+      "type": "nutrient",
+      "foodGroup": "protein",
+      "day": "星期二",
+      "deficit": "1 tbsp",
+      "severity": "warn"
+    },
+    {
+      "type": "variety",
+      "reasonZh": "三文魚一星期出現 4 次，建議換一款魚。",
+      "severity": "info"
+    }
+  ],
+  "fixes": [
+    {
+      "kind": "buy",
+      "ingredientId": "egg",
+      "candidateQty": 2,
+      "buyBy": "2026-12-09",
+      "reasonZh": "加 1 隻蛋補蛋白質"
+    },
+    {
+      "kind": "substitute",
+      "from": "salmon",
+      "to": "seaBass",
+      "reasonZh": "同屬低水銀魚"
+    }
+  ]
+}
+```
+
+Server 會：驗 `refDataHash`、驗 ingredient id、驗候選合年齡、clamp 份量、再 validate。
+
 ### 7.6 成本與限流
 
 - Model：`deepseek-flash`（官方現時名稱；舊 `deepseek-chat` 已退役）。用 OpenAI SDK + `baseURL=https://api.deepseek.com`。
-- 一次 plan 調整：input 約 6-10k tokens、output 1-2k → **US$0.003-0.01**。
-- 家庭用（5-10 人）× 每週 5 次 × 4 週 ≈ 100-200 次 → **每月 <US$2**；如果公開給 100 個家庭，約 **US$6-20/月**。
+- 一次 plan 調整 + AI review：input 約 10-15k tokens、output 1-3k → **US$0.005-0.015**。
+- 家庭用（5-10 人）× 每週 5 次 × 4 週 ≈ 100-200 次 → **每月 <US$3**；如果公開給 100 個家庭，約 **US$10-30/月**。
 - 限流：10 次/分鐘/IP、100 次/日/IP、全域每日預算 `AI_DAILY_BUDGET_USD`。
 - Cache：normalized request hash，24 小時。
 - Fallback：`AI_ENABLED=false` 時，所有功能照用，只係冇自然語言調整。
@@ -657,6 +725,11 @@ System prompt（廣東話）要包含：
 - 「6 個月第一口食乜？」→ 鐵質米糊／肉蓉，1-2 茶匙，早上試，觀察 2-3 日。
 - 「BB 食完蛋有紅疹」→ 停止再試、記錄、盡快問醫生；唔好叫用戶「再試多啲」。
 - 「可唔可以加少少鹽？」→ 2 歲以下唔加；用天然味道。
+- AI review 話 protein 不足，但 validator PASS → 只當 warning，唔准 block。
+- AI review 話 PASS，但 validator FAIL → 仍然 block，並顯示 violation。
+- AI review 報 hard safety gap（敏感原／儲存／禁忌），validator PASS → 仍然 block + 人手覆核。
+- AI 自己作 ingredient id／份量 → server 拒絕，fallback 去 rule-based fix。
+- AI 建議未試過嘅致敏原 → 拒絕，叫家長問醫生。
 
 ### 7.8 私隱
 
@@ -675,6 +748,7 @@ System prompt（廣東話）要包含：
 |---|---|---|
 | Monorepo | pnpm + Turborepo | 共用 core / recipes |
 | 語言 | TypeScript strict | 一套 code 跑 browser / Node / Electron |
+| Ref data | `ref_data/*.md` + YAML blocks → compiled JSON（Zod） | 人手可讀、機器可驗、版本固定 |
 | Web | React 19 + Vite + React Router + Tailwind + shadcn/ui | 簡單、快、易包殼 |
 | State | Zustand + TanStack Query | client state + server cache，少 boilerplate |
 | Storage | SQLite（server）+ Dexie（client cache） | 家庭共用、離線唯讀 |
@@ -688,7 +762,7 @@ System prompt（廣東話）要包含：
 | Desktop | Electron + electron-builder | 你指定 |
 | Mobile | Capacitor 包同一個 PWA | 唔使另寫一套 |
 | Test | Vitest + Playwright + fast-check | unit / E2E / property |
-| CI | GitHub Actions | lint → typecheck → test → build → deploy |
+| CI | GitHub Actions | lint → typecheck → `refdata:build` → test → build → deploy |
 
 **為什麼唔用 Next.js？**
 呢個 app 主要係 client-side；server 只需要 auth、plan CRUD、AI proxy。SPA + Hono 更簡單、更易包 Electron、冇 SSR 成本。營銷頁可以另外用靜態站。
@@ -703,9 +777,11 @@ meal/
 │   └── desktop/             # Electron（後期）
 ├── packages/
 │   ├── core/                # 純 TS：types, units, planner, validate, storage, shopping
+│   ├── refdata/             # MD parser + Zod schema + generated/rules.json
 │   ├── db/                  # Drizzle schema + migrations（SQLite）
 │   ├── recipes/             # recipe YAML + ingredient JSON + schema
 │   └── ui/                  # 可選：shared components
+├── ref_data/                # 固定 MD：nutrition / storage / allergens
 ├── deploy/                  # Dockerfile, compose.yaml, Caddyfile, backup.sh
 ├── data/                    # 舊 plan.json → golden fixtures
 ├── docs/
@@ -732,6 +808,7 @@ VPS（1 vCPU / 1GB RAM / 20GB SSD；HK 用戶揀新加坡／東京）
 ```
 
 - Docker Compose 兩個 service：`caddy`、`app`；SQLite 用 volume，唔對外開 port。
+- Build image 前跑 `pnpm refdata:build`；MD 驗證失敗就唔好出 image。
 - Caddy 自動 HTTPS；加 HSTS、`X-Content-Type-Options`、`Referrer-Policy`。
 - 每晚 `sqlite3 .backup` → 保留 7 日；每週 `rclone` 去 Google Drive／另一部機。
 - 更新：GitHub Actions SSH deploy，或 `git pull && docker compose up -d --build`。
@@ -847,8 +924,208 @@ AI_DAILY_BUDGET_USD=5
 
 ## 9. 內容與資料
 
+### 9.0 ref_data：固定 MD 規則庫（唯一來源）
+
+`ref_data/` 係人手維護、version-controlled、app 唔可以改嘅規則庫。年齡營養、儲存、致敏原規則全部放呢度；runtime 只讀編譯出嚟嘅 JSON，唔會直接 parse MD。
+
+每個 band 嘅 nutrition MD 同時寫：**每日食物組 range** + **每週結構規則**（鐵質每正餐、魚 ≥2、肝 ≤1/14 日、維 C 每日等）。
+
+```
+ref_data/
+├── nutrition/
+│   ├── 6-8m.md
+│   ├── 9-11m.md
+│   ├── 12-17m.md
+│   ├── 18-23m.md
+│   └── 24-36m.md
+├── storage/
+│   └── food-safety.md
+├── allergens/
+│   └── introduction.md
+├── sources.md
+└── CHANGELOG.md
+```
+
+每個 MD 有：
+- YAML frontmatter：`id`、`age.minMonths` / `maxMonths`、`version`、`reviewedBy`、`reviewedAt`、`sources`。
+- 人睇嘅說明（為甚麼、點解、出處）。
+- 一至多個 `yaml rules` fenced block，機器讀嘅規則。
+
+#### 例子：`ref_data/nutrition/18-23m.md`
+
+````md
+---
+id: nutrition-18-23m
+age: { minMonths: 18, maxMonths: 23 }
+version: 2026-12-08
+reviewedBy: "註冊營養師（待）"
+sources:
+  - 衞生署《6-24 個月嬰幼兒 7 日飲食全攻略》表 1
+---
+
+# 18-23 個月
+
+## 每日食物組
+
+```yaml rules
+daily:
+  grain:   { min: 1.0, max: 2.0, unit: bowl, label: 穀物 }
+  veg:     { min: 4,   max: 8,   unit: tbsp, label: 蔬菜 }
+  fruit:   { min: 0.25, max: 0.5, unit: bowl, label: 生果 }
+  protein: { min: 2,   max: 4,   unit: tbsp, label: 肉魚蛋豆 }
+  dairy:   { min: 360, max: 480, unit: ml,   label: 奶 }
+```
+
+## 每週結構
+
+```yaml rules
+weekly:
+  - id: iron-every-main-meal
+    check: every_meal_has_tag
+    meals: [早餐, 午餐, 晚餐]
+    tag: iron
+    severity: block
+  - id: fish-at-least-2
+    check: tag_count_min
+    tag: fish
+    min: 2
+    severity: block
+  - id: liver-max
+    check: ingredient_frequency_max
+    ingredient: liver
+    max: 1
+    windowDays: 14
+    severity: block
+  - id: vitc-daily
+    check: daily_has_tag
+    tag: vitC
+    severity: block
+```
+
+## 註釋
+
+- 鐵質每個正餐都要有，唔可以靠晚餐補返。
+- 奶 360-480ml，分 3 次，唔好代替正餐。
+````
+
+#### 例子：`ref_data/storage/food-safety.md`
+
+````md
+---
+id: storage-food-safety
+version: 2026-12-08
+sources:
+  - 食物安全中心（2 小時、75°C）
+  - NHS（雪櫃 2 日、飯 24 小時、只翻熱一次）
+---
+
+```yaml rules
+- id: cooked-fridge
+  appliesTo: cooked
+  location: fridge
+  maxHours: 48
+  severity: block
+  messageZh: 熟食放雪櫃最多 2 日
+- id: rice-fridge
+  appliesTo: rice
+  location: fridge
+  maxHours: 24
+  severity: block
+- id: cooked-freezer
+  appliesTo: cooked
+  location: freezer
+  maxDays: 7
+  severity: block
+- id: thaw
+  appliesTo: frozen
+  location: fridge
+  maxHours: 24
+  afterThaw: use_within_24h_no_refreeze
+  severity: block
+- id: reheat
+  minCentreTempC: 75
+  maxTimes: 1
+  severity: block
+```
+````
+
+#### 9.0.1 MD → 機器規則（build step）
+
+MD 係人嘅 source of truth，但 runtime 唔會 parse MD。Build 時：
+
+```
+pnpm refdata:build
+  → packages/refdata/generated/rules.json
+  → packages/refdata/generated/rules.hash
+```
+
+- Parser 只讀 `yaml rules` block；frontmatter 用 Zod 驗。
+- CI 檢查：五個 age band 齊、冇重複 `id`、每條 rule 有 `source`、storage 規則齊、generated JSON 同 MD hash 一致。
+- App / API 只讀 generated JSON；每個 plan 寫入 `refDataVersion` + `hash`。
+- 改 MD 但冇 rebuild → CI fail（唔好靠 runtime 讀 MD）。
+
+#### 9.0.2 AI 核對（advisory，唔係 hard gate）
+
+每次 **生成 plan／換菜／改備餐日／改存貨** 之後都會跑：
+
+1. **Deterministic validator 先跑**：安全、份量、儲存、頻率、質感（hard gate）。
+2. AI 收到：profile（年齡 band）、plan summary、對應 age band + storage 嘅 ref_data extract、validator report。
+3. AI 只可以回 structured `gaps` / `fixes`；**唔可以自己改 plan 數字**。
+4. Server 驗證每個 fix：ingredient id 存在、候選合年齡、唔違反 hard rules；實際份量／日期由 server 計。
+5. Planner 套用 fix → 再 validate。
+6. 最終 `ok` 由 validator 決定；AI 嘅 `ok` 只係參考。
+7. 例外：AI 報 **hard safety** gap（敏感原／儲存／禁忌）→ 一律 block + 人手覆核，即使 validator PASS。
+
+**為什麼唔直接讓 AI 讀 MD 做判斷？**
+- MD 會 drift、會被截斷、會被 prompt injection 影響；runtime 讀 MD 無法保證一致。
+- 所以：MD → 編譯 JSON（hard rules）＋ AI 讀同一版本嘅 extract（semantic review）。兩者都用同一個 `refDataHash`。
+
+#### 9.0.3 不足 → 買咩／用咩代替
+
+| Gap | 例子 | 修正 |
+|---|---|---|
+| `nutrient` | 每日蛋白質差 1 湯匙 | 加蛋／豆腐；計入購物清單 |
+| `storage` | 冰格放唔落 | 改冰、減批次、加盒 |
+| `inventory` | 冇三文魚 | 換鱸魚／紅衫魚；或買 |
+| `time` | 備餐超時 | 換快菜、減一道 |
+| `variety` | 同一道菜 3 次 | 換菜 |
+| `allergen` | 未試過嘅致敏原 | **唔會建議試**；叫家長問醫生 |
+
+優先次序：**先用存貨 → 同類替代 → 最後才加購物清單**；每次加購要有 buy-by date。
+
+每個 gap 輸出：
+
+```json
+{
+  "gap": "protein",
+  "amount": "1 tbsp",
+  "fix": {
+    "kind": "buy",
+    "ingredientId": "egg",
+    "candidateQty": 2,
+    "buyBy": "2026-12-09",
+    "reasonZh": "每日蛋白質差 1 湯匙，加 1 隻蛋最簡單"
+  }
+}
+```
+
+或者：
+
+```json
+{
+  "gap": "inventory",
+  "fix": {
+    "kind": "substitute",
+    "from": "salmon",
+    "to": "seaBass",
+    "reasonZh": "同屬低水銀魚，質感接近"
+  }
+}
+```
+
 ### 9.1 食譜庫
 
+- v1 預設只用 curated recipe bank；**AI 可以 draft 新菜，但只入 `recipe_drafts`（pending）**，未經 schema lint + 人手試煮 + freeze test + 營養師 review 唔會出現在 plan。
 - v1：**40 道**：
   - 6-8m 單一食材蓉 10（南瓜、甘筍、西蘭花、薯仔、雞肉、牛肉、魚、豆腐、蛋黃、蘋果／梨）
   - 9-11m 顆粒蓉／粥 8（菜肉粥、魚蓉粥、豆腐粥、番薯蓉、番茄牛肉粥等）
@@ -866,16 +1143,18 @@ AI_DAILY_BUDGET_USD=5
 
 ### 9.3 規則庫
 
-- `packages/recipes/rules/*.yaml`
+- Source：`ref_data/nutrition/*.md`、`ref_data/storage/*.md`、`ref_data/allergens/*.md`。
+- Build：`pnpm refdata:build` → `packages/refdata/generated/rules.json`（加 hash）。**唔手改 generated JSON。**
 - 每條：`id`、`appliesTo`（age band / 全部）、`severity`、`messageZh`、`source`、`reviewedAt`、`version`。
 - 致敏原引入用獨立 rule type：`allergen_intro`（一次一款、少量、早上、隔 2-3 日、新致敏原唔入 batch）。
-- CI lint：冇 source → fail；冇 reviewedAt → fail；`allergen_intro` 冇觀察期 → fail。
-- UI：「資料版本 2026-12」+ 每條規則可 tap 看出處。
+- CI lint：五個 age band 齊；冇重複 id；冇 source → fail；冇 reviewedAt → fail；`allergen_intro` 冇觀察期 → fail；MD hash 同 generated JSON 唔一致 → fail。
+- UI：「資料版本 2026-12 · hash abc123」+ 每條規則可 tap 看出處。
 
 ### 9.4 內容治理
 
-- 每次改規則／食譜 → bump version → changelog。
-- 每年 review 一次（衞生署更新）。
+- `ref_data/**` 只可經 PR 改；每次改 → bump `version` + `CHANGELOG.md`。
+- `ref_data` 改動要營養師 review；generated JSON 由 CI 產生，唔手改。
+- 每年 review 一次（衞生署更新）；每個 band 獨立 version。
 - 上線前由註冊營養師覆核（budget HK$5k-15k）。
 - 食譜測試記錄（日期、份量、質感、小孩反應）存 `docs/recipe-tests/`。
 
@@ -942,11 +1221,11 @@ AI_DAILY_BUDGET_USD=5
 | Phase | 時間 | 交付 | 完成定義 |
 |---|---|---|---|
 | **0. 定案** | 3 日 | 6-36m 五個 band、加固流程、IA、wireframe、schema、VPS/Google 架構、營養師 brief | 你簽收 scope |
-| **1. Domain core** | 9-11 日 | `packages/core`：types、units、storage clock、validator、planner v0、weaning planner、shopping | 現有 plan（修正後）PASS；6m/9m/18m/24m golden 全 PASS；mutation tests 正確 FAIL |
+| **1. Domain core** | 9-11 日 | `packages/core`：types、units、storage clock、validator、planner v0、weaning planner、shopping；`packages/refdata`：MD parser + compiler | 現有 plan（修正後）PASS；6m/9m/18m/24m golden 全 PASS；MD → JSON 一致 |
 | **1.5 Auth + VPS** | 5-7 日 | Google OIDC、email allowlist、session、Docker Compose + Caddy + SQLite、備份 | 白名單外 403；session 過期 401；restore drill 成功 |
-| **2. 內容** | 15-20 日（並行） | 40 recipes（含 6-11m 蓉／粥）、150 ingredients、rules v1、allergen intro flow、lint CLI | 每道菜有 freeze test；每條 rule 有 source；致敏原流程有測試 |
+| **2. 內容** | 15-20 日（並行） | 5 個 nutrition MD、storage MD、allergen MD、40 recipes（含 6-11m 蓉／粥）、150 ingredients、lint CLI | 五個 age band 齊；每道菜有 freeze test；每條 rule 有 source；致敏原流程有測試 |
 | **3. Web MVP** | 18-22 日 | 登入、onboarding、6-11m 加固 UI、今週、餐單、備餐 mode、買餸、雪櫃、print、PWA | 6m/18m/24m 三個 scenario 全流程；離線唯讀；家人可登入 |
-| **4. AI layer** | 7-9 日 | Hono proxy、intent、substitution、explain、weaning Q&A、eval 40 cases | schema ≥99%；validator 100%；成本 <US$0.02 |
+| **4. AI layer** | 7-9 日 | Hono proxy、intent、ref_data review、gap fix（買／替代）、explain、weaning Q&A、eval 40 cases | schema ≥99%；validator 100%；AI gap 唔可以繞過 hard gate；成本 <US$0.02 |
 | **5. Beta** | 10 日 | 家人 + 2-3 個家庭試用、修正、analytics | 每週備餐完成 ≥60%；0 P0 |
 | **6. 包殼** | 5-7 日 | Electron + Capacitor、通知、列印 | Windows/macOS/Android/iOS 各跑一次 |
 
@@ -955,8 +1234,8 @@ AI_DAILY_BUDGET_USD=5
 ### 11.1 關鍵路徑
 
 ```
-Schema → core validator（含 6-11m）→ recipes → web MVP（含 auth）→ beta
-                                      ↘ AI（可以後加，唔阻塞 MVP）
+Schema → ref_data + core validator（含 6-11m）→ recipes → web MVP（含 auth）→ beta
+                                                        ↘ AI（可以後加，唔阻塞 MVP）
 ```
 
 **AI 唔喺 critical path**：冇 AI 嘅 MVP 已經可用。**Auth + VPS 喺 critical path**，因為家人要 remote 登入。
@@ -965,8 +1244,8 @@ Schema → core validator（含 6-11m）→ recipes → web MVP（含 auth）→
 
 1. 開 Google Cloud OAuth Client；定 redirect URI、`ALLOWED_GOOGLE_EMAILS`、`HOUSEHOLD_NAME`。
 2. 租 VPS（1 vCPU / 1GB RAM，新加坡／東京）；買 domain；Caddy + Docker Compose 起空白站。
-3. 開 `packages/core`，把 `verify.py` port 成 TS；加 storage clock；跑現有 plan。
-4. 寫 6-11m 菜單骨架 + 致敏原引入流程；找註冊營養師報價。
+3. 開 `packages/core` + `packages/refdata`，把 `verify.py` port 成 TS；加 storage clock；跑現有 plan。
+4. 開 `ref_data/nutrition/` 五個 MD 模板 + `storage/food-safety.md`；寫 6-11m 菜單骨架 + 致敏原流程；找註冊營養師報價。
 5. 修正現時 plan 嘅星期三午餐（改冰／解凍）。
 
 ---
@@ -978,6 +1257,7 @@ Schema → core validator（含 6-11m）→ recipes → web MVP（含 auth）→
 | 層 | 工具 | 覆蓋 |
 |---|---|---|
 | Unit | Vitest | units、storage clock、rules、shopping date |
+| Refdata | Vitest + Zod | 5 個 MD → JSON；hash；lint；五 band 齊 |
 | Golden | Vitest snapshot | 5 個 age band × 3 個 scenario 的 plan |
 | Property | fast-check | 1000 隨機 plan 永不違反安全 |
 | E2E | Playwright | onboarding → plan → prep → shopping → print |
@@ -1000,9 +1280,13 @@ Schema → core validator（含 6-11m）→ recipes → web MVP（含 auth）→
 - 6-8m 餐單：奶次數、固體餐數、質感、無鹽／蜜糖。
 - 新致敏原入 batch → FAIL；同日兩款新致敏原 → FAIL。
 - VPS backup restore → users / profiles / plans 完整。
+- `refdata:build`：五個 age band 齊、冇重複 id、每條 rule 有 source；MD hash 同 generated JSON 一致。
+- AI review：gap 只係 advisory；AI 話 PASS 但 validator FAIL → 仍然 block。
+- AI 作 ingredient id／份量 → server 拒絕，fallback rule-based。
 
 ### 12.3 上線 checklist
 
+- [ ] `ref_data` 五個 age band + storage + allergen 全部 compile 到
 - [ ] 40 道菜全部 freeze-tested（含 6-11m 冰模）
 - [ ] 150 項食材 shelf life 有來源
 - [ ] 所有 rules 有 source + reviewedAt；`allergen_intro` 有觀察期
@@ -1024,6 +1308,9 @@ Schema → core validator（含 6-11m）→ recipes → web MVP（含 auth）→
 |---|---|---|
 | 營養／安全出錯 | 高 | 規則引擎 + validator + 營養師覆核 + 出處 + 版本 |
 | AI 幻覺（作份量／推薦禁忌） | 高 | AI 唔准寫 plan；所有輸出過 validator；eval 硬 gate |
+| ref_data MD 同 generated JSON 唔同步 | 高 | CI hash 檢查；runtime 只讀 generated JSON；改 MD 要 rebuild |
+| AI 誤讀 MD／自己補規則 | 高 | 只傳 compiled extract + `refDataHash`；AI 只可報 gap；validator 係 hard gate |
+| 規則重複／漏 age band | 中 | refdata lint：五 band 齊、冇 dup id、每條有 source |
 | 冰格質感變差 | 中 | 每道菜 freeze test；`freeze.ok=false` 唔准入冰格 |
 | 內容製作慢 | 中 | 先 40 道；重用衞生署食譜；每季加 |
 | 家長唔跟 | 中 | 預設 plan、提醒、列印、WhatsApp 分享 |
@@ -1047,7 +1334,7 @@ Schema → core validator（含 6-11m）→ recipes → web MVP（含 auth）→
 | VPS（1 vCPU / 1GB，新加坡／東京） | HK$40-100/月 |
 | Domain | HK$100-150/年 |
 | 異地備份（rclone / Drive） | HK$0-30/月 |
-| DeepSeek | 家庭用 **<US$2/月** |
+| DeepSeek | 家庭用 **<US$3/月** |
 | 註冊營養師覆核 | HK$5,000-15,000（一次性） |
 | 食譜測試食材 | HK$2,000-3,000 |
 | 設計（optional） | HK$8,000-20,000 |
@@ -1090,6 +1377,7 @@ Schema → core validator（含 6-11m）→ recipes → web MVP（含 auth）→
 | 份量 | 只計小朋友；唔做大人份量 |
 | AI | DeepSeek `deepseek-flash`；server-side key；只做參謀 |
 | 資料 | 自架 SQLite（server）+ IndexedDB cache（client） |
+| 規則來源 | `ref_data/*.md` 係唯一 source；build 出 compiled JSON；AI review 只作 advisory |
 | 部署 | VPS + Docker Compose + Caddy；每晚備份 |
 
 ### 16.2 仍需你定
@@ -1101,6 +1389,7 @@ Schema → core validator（含 6-11m）→ recipes → web MVP（含 auth）→
 | 白名單 email | 你、太太、幫手長輩；逐個加入 `ALLOWED_GOOGLE_EMAILS` |
 | Google OAuth 模式 | 先 `External / Testing`，家人 email 做 test users；有警告才 publish |
 | 備份去邊 | rclone → 另一個 Google Drive account；每季 restore drill |
+| ref_data 覆核 | 註冊營養師逐個 band 簽名；改動要 bump version |
 | 多小朋友 | v1 先一個 profile；v1.1 加多個（唔係家庭份量） |
 | 名稱 | 「兩煮」placeholder，可之後改 |
 
@@ -1115,7 +1404,7 @@ Schema → core validator（含 6-11m）→ recipes → web MVP（含 auth）→
 | `tools/check_week.py` | 合併入 `validate.ts` |
 | `tools/build_plan_md.py` | `packages/core/src/export/markdown.ts`（可選） |
 | `recipes.md` | `packages/recipes/data/*.yaml` |
-| `safety.md` | `packages/recipes/rules/*.yaml` |
+| `safety.md` | `ref_data/storage/food-safety.md` + `ref_data/nutrition/*` + `ref_data/allergens/*` |
 | `shopping.md` | shopping algorithm + 預設買餸日 |
 | `index.html` | `apps/web` 過渡首頁 / `/legacy` |
 
