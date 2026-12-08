@@ -24,6 +24,7 @@ AI 只負責「聽得明家長講乜、解釋、俾替代建議」，**唔准直
 | 登入 | Google OAuth；`.env` 白名單內嘅 Google account 才可登入 |
 | 年齡 | 6-36 個月；輸入出生日期自動計年齡／band |
 | 份量 | 只計小朋友；唔做大人份量 |
+| 買餸 | 新鮮優先；假日大買（可街市）+ 放工超市補給；trip type 成本分開計 |
 | AI | DeepSeek，server-side key；只做參謀，plan 由 deterministic core 出 |
 | 規則 | `ref_data/*.md` 固定；build 出 compiled JSON；AI review 只作 advisory |
 
@@ -70,9 +71,14 @@ AI 只負責「聽得明家長講乜、解釋、俾替代建議」，**唔准直
 
 **結論**：餐單 item 必須有結構化 `batchRef + storage + cookedAt + useBy`，唔可以靠 badge 字串。
 
-#### 缺口 3：買餸要四次，同「減少功夫」矛盾
+#### 缺口 3：4 次買餸冇分「假日大買」同「放工補給」
 
-`shopping.md` 分星期六、星期一晚／二朝、星期三、星期五／六，共 4 次。對在職家長，目標應該是**每週 ≤3 次，最好 2 次大買 + 1 次順路補鮮**。App 應該用「新鮮度 vs 採購次數」做最佳化，而唔係寫死四次。
+`shopping.md` 分星期六、星期一晚／二朝、星期三、星期五／六，共 4 次，但冇區分成本：
+
+- **假日大買**：45-90 分鐘、可以去街市、可以拎大量。
+- **放工超市補給**：10-20 分鐘、一個袋、只買未來 2-3 日新鮮嘢。
+
+兩者邊際成本差好遠。App 應該用 **freshness-first + trip type** 去編排：新鮮食材一定要喺可食窗口內買；喺呢個前提下，最小化總買餸時間，而唔係盲目減次數。
 
 #### 缺口 4：冇存貨概念
 
@@ -117,10 +123,11 @@ AI 只負責「聽得明家長講乜、解釋、俾替代建議」，**唔准直
 
 > **「一星期煮兩次，其餘日子 10 分鐘上枱；份量跟衞生署，安全規則幫你守住。」**
 
-三個不可妥協：
+四個不可妥協：
 1. 非備餐日**只需要翻熱 + 切生果**（最多烚蛋／烚菜）。
 2. 所有份量、儲存、加熱、禁忌**有出處、有版本、機器驗證**。
 3. 家長**三分鐘內**看到「今晚食乜」。
+4. 買餸**新鮮優先**：假日大買（可街市）＋放工超市補鮮；唔會為咗減次數而買一星期葉菜。
 
 ### 2.4 非目標（v1 明確唔做）
 
@@ -164,7 +171,7 @@ v1 支援 **6-36 個月**，分五個 band。年齡由出生日期自動計；�
 | 激活 | Google 登入 + 完成設定 + 看到第一個餐單 | <3 分鐘，≥80% |
 | 每週 | 自己完成兩次備餐 | ≥60% beta 用戶 |
 | 依從 | 非備餐日冇額外煮食 | ≥80% 日子 |
-| 買餸 | 每週採購次數 | 中位數 ≤3 |
+| 買餸 | 每週買餸總時間 | 中位數 ≤90 分鐘（假日大買 + 放工補給） |
 | 安全 | 驗證器放行嘅不安全餐單 | **0** |
 | 滿意 | 「容易跟」≥4/5 | ≥70% |
 
@@ -172,7 +179,7 @@ v1 支援 **6-36 個月**，分五個 band。年齡由出生日期自動計；�
 
 ## 3. 使用者流程
 
-### 3.1 首次設定（5 步，≤3 分鐘）
+### 3.1 首次設定（6 步，≤4 分鐘；大部分有預設）
 
 ```
 0. 用 Google 登入（只接受 .env 白名單內嘅 email）
@@ -183,7 +190,11 @@ v1 支援 **6-36 個月**，分五個 band。年齡由出生日期自動計；�
    已經試過邊啲致敏原？ [蛋][奶][花生][魚][小麥][黃豆][其他]
 4. 邊兩日煮飯？    [日][一][二][三][四][五][六]（預設：日、三）
    每次煮幾耐？    [60 分鐘] [90 分鐘] [120 分鐘]
-5. 屋企有乜工具？  [電飯煲][蒸鍋][微波爐][焗爐][雪櫃冰格大小]
+5. 買餸習慣：
+   假日大買 [六][日]；會唔會去街市？ [會][只超市]
+   放工順路超市 [一][二][三][四][五]（可多選；預設：三）
+   有冇車／大袋？ [有車][大袋][一個袋]
+6. 屋企有乜工具？  [電飯煲][蒸鍋][微波爐][焗爐][雪櫃冰格大小]
    → 完成，直接出今個星期餐單
 ```
 
@@ -213,6 +224,13 @@ v1 支援 **6-36 個月**，分五個 band。年齡由出生日期自動計；�
                        → 入 1 湯匙冰模；2 日份放雪櫃，其餘冰格
 平日：取 2-3 粒冰模 → 蒸／微波翻熱 → 加米糊或粥 → 加奶
      每次只試一款新食材，觀察 2-3 日；新致敏原唔可以大批備餐
+```
+
+買餸節奏（新鮮優先）：
+```
+假日（六/日）大買：街市 + 超市，45-90 分鐘
+星期三放工：超市補給 10-15 分鐘
+（可選）星期五放工：超市補給 10 分鐘
 ```
 
 App 要自動出：
@@ -300,7 +318,7 @@ App：
 | 儲存時鐘（雪／冰／解凍） | ✅ | | | 每個 item 有 batchRef |
 | 今週首頁 + 加熱指示 | ✅ | | | 3 秒內看到 |
 | 備餐時間軸 + timer | ✅ | | | 總時長 ≤ budget |
-| 買餸清單 + 買邊日 | ✅ | | | 每項有 buy-by date |
+| 買餸清單 + 買邊日 | ✅ | | | 每項有 buy-by + trip type（街市／超市） |
 | 雪櫃存貨（手動） | ✅ | | | 加減 ≤2 下 |
 | 用現有食材調整 | ✅ | | | 缺貨有替代 |
 | 列印／PDF | ✅ | | | A4 一頁一表 |
@@ -335,16 +353,18 @@ App：
 | `User` | id, googleSub, email, name, householdId, createdAt, lastLoginAt | 只存 Google 白名單用戶 |
 | `Session` | id, userId, tokenHash, expiresAt, ip, userAgent | server-side，可撤銷 |
 | `Profile` | id, householdId, birthDate, sex, prematureWeeks?, solidsStartedAt?, allergies[], triedAllergens[], dislikes[], milkType, milkFeedsPerDay?, textureOverride | 唔存姓名；年齡由 birthDate 計；加固進度由 solidsStartedAt 計 |
-| `Household` | id, name, prepDays[2], prepMinutes, shopDays[], equipment[], freezerBoxes, timezone | 預設日/三、90/60；Asia/Hong_Kong |
+| `Household` | id, name, prepDays[2], prepMinutes, shopWindows[], transport, marketPreference, equipment[], freezerBoxes, timezone | 預設日/三、90/60；Asia/Hong_Kong |
+| `ShopWindow` | id, householdId, dayOfWeek, type(holiday_big/weekday_topup/weekend_fresh), channels(wetMarket/supermarket), maxMinutes, capacity(car/largeTote/oneBag), closesAt | 假日大買 vs 放工補給，成本唔同 |
 | `AllergenLog` | id, profileId, allergenId, introducedAt, amount, reaction(none/mild/severe), note | 一次一款，隔 2-3 日 |
 | `Targets` | ageBand, grain/veg/fruit/protein/dairy ranges, rules[] | 每個 band 一份；6-11m 另用 meal-count target |
-| `Ingredient` | id, nameZh, category, purchaseUnit, packSize, shelf{pantry,fridge,freezer,afterOpen}, allergens[], mercury, choking, subs[] | ~150 項 |
+| `Ingredient` | id, nameZh, category, purchaseUnit, packSize, shelf{pantry,fridge,freezer,afterOpen}, channels, perishability, bulkBuy, carry, allergens[], mercury, choking, subs[] | ~150 項 |
 | `Recipe` | id, nameZh, ageBands[], texture, ingredients[{id,qty,unit}], steps[], yieldPortions, portionUnits, activeMin, totalMin, equipment[], freeze{ok,maxDays,form,reheat}, fridgeDays, tags[] | 40 道 |
 | `Batch` | id, recipeId, cookedAt, portions, storage, useBy, assignedMealIds[] | 一次煮嘅輸出；6-11m 可以係 cube batch |
 | `Meal` | id, date, slot, items[{recipeId?, ingredientId?, portion, state, batchRef?}] | state: fresh/fridge/freezer/cook/ready |
 | `Plan` | id, householdId, weekStart, profileId, meals[], batches[], trips[], warnings[], refDataVersion, version | server 存 JSON；寫入 refDataVersion；可 export |
 | `InventoryItem` | ingredientId, qty, unit, location, openedAt, bestBefore | 手動或掃描 |
-| `ShoppingItem` | ingredientId, qty, unit, buyBy, tripId, reason, substitutes[], checked | 由 plan 差額產生 |
+| `Trip` | id, shopWindowId, date, type, channelOrder, items[], estimatedMinutes | 街市／超市分開 list |
+| `ShoppingItem` | ingredientId, qty, unit, buyBy, tripId, channel, reason, substitutes[], checked | 由 plan 差額產生 |
 | `Rule` | id, appliesTo, severity, messageZh, source, version | 由 `ref_data/*.md` compile；runtime 只讀 generated JSON |
 
 ### 5.3 核心 schema（節錄）
@@ -368,6 +388,19 @@ interface Profile {
   milkType: MilkType;
   milkFeedsPerDay?: number;   // 6-11m
   textureOverride?: Texture;
+}
+
+type TripType = 'holiday_big' | 'weekday_topup' | 'weekend_fresh';
+type Channel = 'wetMarket' | 'supermarket';
+
+interface ShopWindow {
+  id: string;
+  dayOfWeek: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  type: TripType;
+  channels: Channel[];
+  maxMinutes: number;
+  capacity: 'car' | 'largeTote' | 'oneBag';
+  closesAt?: string;          // 街市收市時間
 }
 
 interface Recipe {
@@ -510,29 +543,92 @@ planWeek(profile, household, inventory):
 4. 放寬多樣性（但唔放寬安全）。
 5. 都唔得 → 顯示「呢個組合做唔到，因為…」+ 建議改備餐日／買多個冰格盒。
 
-### 6.3 買餸日期算法
+### 6.3 買餸編排：新鮮優先 + 兩種行程
+
+**設定**
+
+- **假日大買**：星期幾、去唔去街市、有冇車／大袋、時間預算（45-90 分鐘）。
+- **放工補給**：星期幾、超市、時間預算（10-20 分鐘）、一個袋。
+- **新鮮優先**：新鮮食材必須喺可食窗口內買；唔可以為咗減少次數而買一星期葉菜。
+
+**Trip model**
+
+```ts
+type TripType = 'holiday_big' | 'weekday_topup' | 'weekend_fresh';
+
+interface ShopWindow {
+  dayOfWeek: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  type: TripType;
+  channels: ('wetMarket' | 'supermarket')[];
+  maxMinutes: number;
+  capacity: 'car' | 'largeTote' | 'oneBag';
+  closesAt?: string;          // 街市收市時間
+}
+```
+
+**Hard constraints**
+
+1. `buyDate` 必須喺 `latestBuy = earliestUse - shelfLife - buffer` 同 `earliestUse` 之間。
+2. 街市只喺假日 trip；平日只超市（用戶設定）。
+3. 容量：`holiday_big` 可以大量；`weekday_topup` 一個袋，唔好放 5kg 米／3L 奶。
+4. 鮮魚／葉菜：買最近食用日之前嘅 window，唔好假日一次買到週末。
+5. 凍肉／凍魚：假日買完即刻分裝冰格；標籤。
+
+**Soft objective**
+
+```
+min( holidayTripTime + Σ weekdayTopupTime + λ·wasteRisk + μ·extraStops )
+```
+
+- Weekday top-up 固定成本低（10-15 分鐘）；holiday big 高（45-90 分鐘）。
+- 唔用「最少 trip 數」做目標；用「最少總時間 + 新鮮度 hard constraint」。
+
+**Algorithm**
 
 ```
 for each ingredient i:
-  need(i, d) = Σ batch 用量（按使用日 d）
-  have(i, d) = inventory 未過期數量
-  net(i, d) = max(0, need - have)
-  earliestUse(i) = min d where net > 0
-  shelfDays(i) = 按 storage（室溫/雪櫃/冰格）
-  latestBuy(i) = earliestUse(i) - shelfDays(i) - 1（buffer）
-  trip(i) = 最接近 latestBuy 且 <= latestBuy 嘅預設買餸日
-  if no trip: 建議加一次順路買，或換食材
+  need(i, d), have(i, d), net(i, d)
+  earliestUse(i)
+  shelf = ingredient.shelfLife[storage]
+  latestBuy(i) = earliestUse(i) - shelf - 1
+  candidates = shopWindows where latestBuy <= windowDate <= earliestUse
+  prefer = latest candidate (freshness) with channel & capacity
+  assign
+if none:
+  options = [move meal earlier, substitute hardy/frozen,
+             add weekday_topup, buy frozen]
+  pick lowest total time, show cost
 ```
 
-**新鮮度約束**：
-- 葉菜：買後 ≤2-3 日內用；唔好一次買一星期。
-- 鮮肉／鮮魚：買後當日或翌日煮；如果唔係，買急凍。
-- 奶／乳酪：開封後 3-5 日；分兩次買。
-- 蛋：常溫/雪櫃 2-3 週；可以一次買。
-- 根莖／瓜／洋蔥：一週冇問題。
+**Classification**
 
-**目標函數**：`min(採購次數) + λ·浪費風險 + μ·行走距離`。
-如果用戶固定買餸日，就只做「分配 + 過期警告」，唔好硬改日子。
+| perishability | 例子 | 編排 |
+|---|---|---|
+| `veryShort` | 葉菜、鮮魚 | 最近食用日前嘅 weekday top-up；假日只買頭 2-3 日 |
+| `short` | 莓、梨、開封奶 | weekday top-up |
+| `medium` | 西蘭花、椰菜花 | 假日或 midweek |
+| `long` | 甘筍、南瓜、洋蔥、蘋果、橙 | 假日大買 |
+| bulk | 米、奶 3L、凍肉 | 假日大買（capacity） |
+
+**Channel**
+
+- 街市：鮮魚、肉、葉菜、時令生果、散裝。
+- 超市：包裝、奶、乳酪、蛋、豆腐、急凍、乾貨；放工補給。
+- 每個 item 有 `channels` + `bulkBuy` + `carry`。
+
+**Example**
+
+```
+假日（六）
+  街市：魚（日/一）、菜心/小白菜（日至二）、雞（三，返屋企即刻冰）
+  超市：奶 2L、蛋、豆腐、急凍菜、蘋果/橙、乾貨
+星期三放工
+  超市：魚/雞（三/四）、菜心（四/五）、奶 1L、乳酪、莓
+星期五放工（可選）
+  超市：週末菜/生果
+```
+
+Result：2-3 trips；freshness windows 全部滿足；總時間 60-90 分鐘。
 
 **Gap fixes**：validator 或 AI review 揾到嘅 nutrient／inventory gap，會喺呢一步變成購物項目或替代；存貨夠就唔買。
 
@@ -1139,6 +1235,7 @@ pnpm refdata:build
 
 - v1：**150 項**，覆蓋 HK 街市/超市常見；包括鐵質強化嬰兒米糊、無糖全脂乳酪、配方奶（如用）。
 - 每項：中文名、別名、類別、採購單位、包裝大小、室溫/雪櫃/冰格日數、開封後日數、敏感原、水銀等級、哽噎風險、替代品。
+- 買餸欄位：`channels`（街市／超市／both）、`perishability`（veryShort/short/medium/long）、`bulkBuy`、`carry`（light/medium/heavy）、`packSize`。
 - 價格 optional；用「參考價」做預算，唔好當報價。
 
 ### 9.3 規則庫
@@ -1212,6 +1309,23 @@ pnpm refdata:build
 - 6m 第一口：鐵質米糊／肉蓉，1-2 茶匙，唔好一開始半碗。
 - 質感提示：6-8m 幼滑；9-11m 有顆粒；每次只升一級。
 
+### 10.4 買餸模式 UI（新鮮優先）
+
+```
+買餸：新鮮優先
+假日（六）街市 + 超市 · 約 50 分鐘
+  街市：魚（日/一）、菜心（日至二）、雞（三，即刻冰）
+  超市：奶 2L、蛋、豆腐、急凍菜、蘋果/橙
+星期三放工 · 超市 · 約 10 分鐘
+  魚/雞（三/四）、菜心（四/五）、奶 1L、乳酪、莓
+[加星期五補給] [改為只超市]
+```
+
+- 每個 item 顯示「點解呢日買」：`星期四食，所以星期三買`。
+- 如果用戶想合併，app 顯示代價：`可以星期六一次買，但葉菜會放到星期五；建議改急凍西蘭花`。
+- 街市／超市分開 list；按購物路線排序。
+- 放工補給預設「一個袋」：唔好叫用戶買 5kg 米。
+
 ---
 
 ## 11. 開發里程碑
@@ -1283,6 +1397,10 @@ Schema → ref_data + core validator（含 6-11m）→ recipes → web MVP（含
 - `refdata:build`：五個 age band 齊、冇重複 id、每條 rule 有 source；MD hash 同 generated JSON 一致。
 - AI review：gap 只係 advisory；AI 話 PASS 但 validator FAIL → 仍然 block。
 - AI 作 ingredient id／份量 → server 拒絕，fallback rule-based。
+- 鮮魚／葉菜喺假日一次買到週末 → FAIL；必須分配到最近食用日前嘅 weekday top-up。
+- 5kg 米／3L 奶分配到 `oneBag` weekday top-up → FAIL；要放 holiday_big。
+- 街市限定 item 分配到只超市嘅 window → 要有 fallback（超市替代／急凍）。
+- 冇 feasible window → 要建議「改早食／換耐放食材／加一次 10 分鐘補給」。
 
 ### 12.3 上線 checklist
 
@@ -1314,7 +1432,9 @@ Schema → ref_data + core validator（含 6-11m）→ recipes → web MVP（含
 | 冰格質感變差 | 中 | 每道菜 freeze test；`freeze.ok=false` 唔准入冰格 |
 | 內容製作慢 | 中 | 先 40 道；重用衞生署食譜；每季加 |
 | 家長唔跟 | 中 | 預設 plan、提醒、列印、WhatsApp 分享 |
-| 採購次數太多 | 中 | 買餸日最佳化；允許急凍替代 |
+| 新鮮度 vs 買餸次數 | 高 | freshness-first hard constraint；trip type 成本分開；唔盲目減次數 |
+| 街市休息／缺貨 | 中 | supermarket/frozen fallback；app 建議替代 |
+| 放工補給超時／拎唔到 | 中 | 一個袋上限；預先排序；只買 2-3 樣 |
 | Key 被濫用／成本失控 | 中 | server-side key、rate limit、每日預算、cache |
 | Google 白名單被繞過 | 高 | verify ID token、`email_verified`、state/PKCE、fail closed、auth tests |
 | VPS 被入侵／資料流失 | 高 | SSH key、UFW、fail2ban、non-root、每日備份、restore drill |
@@ -1352,7 +1472,8 @@ Schema → ref_data + core validator（含 6-11m）→ recipes → web MVP（含
 | 第一個 plan 時間 | <3 分鐘 |
 | 第 2 週回訪 | ≥50% |
 | 備餐步驟完成 | ≥60% |
-| 每週買餸次數 | 中位數 ≤3 |
+| 每週買餸總時間 | 中位數 ≤90 分鐘 |
+| 新鮮食材浪費 | ≤10% |
 | 非備餐日額外煮食 | ≤20% 日子 |
 | 「容易跟」評分 | ≥4/5（70%） |
 | 不安全 plan 放行 | 0 |
@@ -1375,6 +1496,7 @@ Schema → ref_data + core validator（含 6-11m）→ recipes → web MVP（含
 | 登入 | Google OAuth；`.env` email 白名單；非白名單 403 |
 | 年齡 | 6-36 個月；出生日期自動計；早產可選矯正年齡 |
 | 份量 | 只計小朋友；唔做大人份量 |
+| 買餸 | 新鮮優先；假日大買（可街市）+ 放工超市補給；trip type 成本分開計 |
 | AI | DeepSeek `deepseek-flash`；server-side key；只做參謀 |
 | 資料 | 自架 SQLite（server）+ IndexedDB cache（client） |
 | 規則來源 | `ref_data/*.md` 係唯一 source；build 出 compiled JSON；AI review 只作 advisory |
