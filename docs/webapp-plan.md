@@ -1,7 +1,7 @@
 # 兒童備餐 Web App 開發計劃
 
-> 版本：v0.1（2026-12-08）｜工作名稱：**兩煮**（煮兩日，食七日）
-> 目標：把現時一份寫死嘅 18 個月餐單，變成一個**按年齡、按雪櫃存貨、按備餐日**自動出餐單嘅 Web App；先 Web，之後 Electron 桌面殼 + 手機殼。
+> 版本：v0.2（2026-12-08）｜工作名稱：**兩煮**（煮兩日，食七日）
+> 目標：把現時一份寫死嘅 18 個月餐單，變成一個**6-36 個月、按年齡、按雪櫃存貨、按備餐日**自動出餐單嘅自架 Web App；家人用 Google 登入，白名單在 `.env`；先 Web，之後 Electron 桌面殼 + 手機殼。
 
 ---
 
@@ -10,7 +10,19 @@
 **先做「確定性」核心（規則 + 計劃器 + 驗證器），再做 Web MVP，最後才加 AI。**
 AI 只負責「聽得明家長講乜、解釋、俾替代建議」，**唔准直接決定份量同安全規則**。所有 AI 輸出都要過驗證器，唔過就重做或 fallback。
 
-預計單人 full-time 8-10 週出公開 beta；每週 10 小時就大約 3-4 個月。
+部署：**自架 VPS（Docker + Caddy + SQLite）**，Google OAuth 登入 + `.env` email 白名單；只計小朋友份量，唔做大人餐。
+
+預計單人 full-time 12-14 週出家庭 beta（6-11m 加固 mode 令內容同驗證多約 2 週）；每週 10 小時就大約 5 個月。
+
+### 0.1 已定決策（2026-12-08）
+
+| 項目 | 決定 |
+|---|---|
+| 使用者 | 自用／家人；租 VPS，家人 remote 用 |
+| 登入 | Google OAuth；`.env` 白名單內嘅 Google account 才可登入 |
+| 年齡 | 6-36 個月；輸入出生日期自動計年齡／band |
+| 份量 | 只計小朋友；唔做大人份量 |
+| AI | DeepSeek，server-side key；只做參謀，plan 由 deterministic core 出 |
 
 ---
 
@@ -110,28 +122,31 @@ AI 只負責「聽得明家長講乜、解釋、俾替代建議」，**唔准直
 ### 2.4 非目標（v1 明確唔做）
 
 - 唔做醫療診斷、生長曲線判讀、營養素逐毫克計算。
-- 唔做大人家庭餐（v1 只計小朋友；食材可以同大人共用）。
+- 唔做大人份量／家庭餐（永久；只計小朋友，食材可以同大人共用）。
 - 唔做超市網購／送貨。
 - 唔做社群、評分、UGC 食譜。
-- 唔做 6-11 個月加固期（v1.1 另做 weaning mode）。
+- 唔做 36 個月以上（v1 上限 36m；學齡前後另開 band）。
 - 唔做多語言（v1 只做繁中／廣東話）。
 
 ### 2.5 年齡範圍與營養目標
 
-v1 支援 **12-59 個月**，分四個 band。原因：呢個 range 嘅「兩日備餐 + 翻熱」模式最成立；6-11 個月係奶為主、逐樣試敏感、質感快速變化，流程唔同，唔應該夾硬塞入同一個 planner。
+v1 支援 **6-36 個月**，分五個 band。年齡由出生日期自動計；早產可選「矯正年齡」（≤24m）。6-11 個月係「加固模式」：奶仍然係主食，固體由 1 餐逐步加到 3 餐，所以 planner 要先排奶次數／固體餐數，再排食物份量，唔可以照用 12m+ 嘅「每日 1-2 碗」target。
 
 | Band | 質感 | 每日目標（衞生署） | 奶 |
 |---|---|---|---|
+| 6-8m | 幼滑糊 → 稠糊／泥蓉 | 1-2 餐固體；每餐約半碗粥／米糊 + ½-1 湯匙肉魚 + 1-2 湯匙菜 + 1 湯匙生果蓉；油 ½-1 茶匙 | 母乳按需／配方 3-4 次 |
+| 9-11m | 有顆粒泥蓉 | 2-3 餐固體；每餐半至一碗粥 + 1 湯匙肉魚 + 2 湯匙菜 + 2 湯匙生果蓉；油 ½-1 茶匙 | 母乳按需／配方 2-3 次 |
 | 12-17m | 軟飯、切碎肉菜 | 穀物 1-2 碗；菜 4-8 湯匙；生果 ¼-½ 碗；肉魚蛋豆 2-4 湯匙 | 360-480ml 全脂 |
 | 18-23m | 略為切碎家常餸 | 同上 | 360-480ml 全脂 |
-| 24-35m | 切成小塊 | 穀物 1½-3 碗；菜 ≥¾ 碗熟；生果 ≥1 份；肉魚蛋 1½-3 両；奶 2 杯 | 2 杯（可低脂） |
-| 36-59m | 正常，切細 | 同上 | 2 杯（可低脂） |
+| 24-36m | 切成小塊 | 穀物 1½-3 碗；菜 ≥¾ 碗熟；生果 ≥1 份；肉魚蛋 1½-3 両；奶 2 杯 | 2 杯（可低脂） |
+
+**6-8m 嘅「一餐」唔等於 12m+ 嘅一餐**：初加輔食由 1-2 茶匙開始，逐步加到半碗；app 要按「開始加固日期」計進度，唔好一開始就出半碗。6m 第一口用鐵質強化米糊／肉蓉，唔好只用生果蓉。36m 生日之後一日，app 顯示「呢個版本支援至 36 個月」，唔好靜靜雞 extrapolate。
 
 換算（衞生署表 1）：
 - 半碗飯 = 1 碗稠粥 = ¾ 碗粉麵 = 半包烏冬 = 1 片包 = 5 湯匙乾燕麥 = ¾ 碗穀類早餐 = 1 碗薯蓉。
 - 1 湯匙肉 = 1 湯匙魚 = 半隻蛋 = 3 湯匙豆腐 = 3 湯匙熟豆。
 - 120ml 奶 = 1 片芝士（20g）= 約 100g 乳酪。
-- 2-5 歲：1 両 = 1 隻蛋 = ¼ 磚豆腐 = 6-8 湯匙熟乾豆；1 杯 = 240ml。
+- 24-36m（用 2-5 歲指引）：1 両 = 1 隻蛋 = ¼ 磚豆腐 = 6-8 湯匙熟乾豆；1 杯 = 240ml。
 
 **性別點處理？**
 衞生署嘅幼兒份量指引**唔分男女**；性別主要影響成長曲線，唔會令餐單差好遠。所以：
@@ -143,7 +158,7 @@ v1 支援 **12-59 個月**，分四個 band。原因：呢個 range 嘅「兩日
 
 | 層 | 指標 | 目標 |
 |---|---|---|
-| 激活 | 完成設定 + 看到第一個餐單 | <3 分鐘，≥80% |
+| 激活 | Google 登入 + 完成設定 + 看到第一個餐單 | <3 分鐘，≥80% |
 | 每週 | 自己完成兩次備餐 | ≥60% beta 用戶 |
 | 依從 | 非備餐日冇額外煮食 | ≥80% 日子 |
 | 買餸 | 每週採購次數 | 中位數 ≤3 |
@@ -154,18 +169,22 @@ v1 支援 **12-59 個月**，分四個 band。原因：呢個 range 嘅「兩日
 
 ## 3. 使用者流程
 
-### 3.1 首次設定（4 步，≤2 分鐘）
+### 3.1 首次設定（5 步，≤3 分鐘）
 
 ```
-1. BB 幾時出世？   [日期選擇]  或  [唔記得，輸入歲數]
-2. 邊兩日煮飯？    [日][一][二][三][四][五][六]（預設：日、三）
-   每次煮幾耐？    [60 分鐘] [90 分鐘] [120 分鐘]
+0. 用 Google 登入（只接受 .env 白名單內嘅 email）
+1. BB 幾時出世？   [日期選擇]  → 自動顯示「18 個月 · 12-17m band」
+   早產？ [冇] [有，輸入出生週數]（≤24m 用矯正年齡）
+2. 而家食緊乜奶？ [母乳按需] [配方奶，每日 __ 次] [混合] [已經轉鮮奶]
 3. 有冇食物敏感／唔食？ [花生][蛋][魚][奶][堅果][其他]
-4. 屋企有乜工具？  [電飯煲][蒸鍋][微波爐][焗爐][雪櫃冰格大小]
+   已經試過邊啲致敏原？ [蛋][奶][花生][魚][小麥][黃豆][其他]
+4. 邊兩日煮飯？    [日][一][二][三][四][五][六]（預設：日、三）
+   每次煮幾耐？    [60 分鐘] [90 分鐘] [120 分鐘]
+5. 屋企有乜工具？  [電飯煲][蒸鍋][微波爐][焗爐][雪櫃冰格大小]
    → 完成，直接出今個星期餐單
 ```
 
-冇「註冊」、冇「登入」、冇「教學 tour」。所有資料預設只存喺部電話（IndexedDB）。
+冇「註冊表」、冇「教學 tour」。登入後資料存 server（SQLite），client 有 IndexedDB cache 供離線睇。
 
 ### 3.2 每週循環
 
@@ -183,6 +202,14 @@ v1 支援 **12-59 個月**，分四個 band。原因：呢個 range 嘅「兩日
   └─ 星期五至日 → 冰格
         ↓
 星期四至日：翻熱 + 生果／烚菜
+```
+
+**6-11m 加固版**：
+```
+每個備餐日 40-60 分鐘 → 蒸 4-6 款單一食材蓉（南瓜、甘筍、西蘭花、雞肉、牛肉、魚）
+                       → 入 1 湯匙冰模；2 日份放雪櫃，其餘冰格
+平日：取 2-3 粒冰模 → 蒸／微波翻熱 → 加米糊或粥 → 加奶
+     每次只試一款新食材，觀察 2-3 日；新致敏原唔可以大批備餐
 ```
 
 App 要自動出：
@@ -254,7 +281,11 @@ App：
 
 | 功能 | MVP | v1.1 | 之後 | 驗收 |
 |---|---|---|---|---|
-| 年齡／性別／敏感設定 | ✅ | | | 4 步內完成 |
+| Google 登入 + email 白名單 | ✅ | | | 非白名單 403；session 30 日 |
+| 自動年齡／band（6-36m） | ✅ | | | 出生日期 → band 正確 |
+| 6-11m 加固 mode | ✅ | | | 1-3 餐固體 + 奶次數 |
+| 致敏原引入記錄 | ✅ | | | 一次一款、隔 2-3 日 |
+| 年齡／性別／敏感設定 | ✅ | | | 5 步內完成 |
 | 自動 7 日餐單 | ✅ | | | 全部過 validator |
 | 儲存時鐘（雪／冰／解凍） | ✅ | | | 每個 item 有 batchRef |
 | 今週首頁 + 加熱指示 | ✅ | | | 3 秒內看到 |
@@ -263,16 +294,16 @@ App：
 | 雪櫃存貨（手動） | ✅ | | | 加減 ≤2 下 |
 | 用現有食材調整 | ✅ | | | 缺貨有替代 |
 | 列印／PDF | ✅ | | | A4 一頁一表 |
-| 離線 | ✅ | | | 冇網都睇到 |
+| 離線（唯讀） | ✅ | | | 冇網都睇到 |
 | AI 自然語言調整 | ✅ beta | | | schema + validator |
 | 推送提醒 | | ✅ | | 解凍／備餐／買餸 |
 | 多小朋友 | | ✅ | | profile 切換 |
-| 家庭份量 | | ✅ | | 大人份數 |
-| 分享唯讀連結 | | ✅ | | 30 日過期 |
-| 6-11m 加固 mode | | ✅ | | 糊／冰模 |
+| 家庭內唯讀 view（需登入） | | ✅ | | 只限白名單 |
 | 條碼掃描 | | | ✅ | 包裝營養 |
 | 成長曲線 | | | ✅ | 明確非診斷 |
 | 超市價格／網購 | | | ✅ | 地區限定 |
+
+> **家庭份量／大人餐：唔做。** 所有份量只計小朋友；食材可以同大人共用，但 app 唔會計大人份數。
 
 ---
 
@@ -291,14 +322,17 @@ App：
 
 | Entity | 關鍵欄位 | 備註 |
 |---|---|---|
-| `Profile` | birthDate, sex, allergies[], dislikes[], milkType, textureOverride | 唔存姓名 |
-| `Household` | prepDays[2], prepMinutes, shopDays[], equipment[], freezerBoxes | 預設日/三、90/60 |
-| `Targets` | ageBand, grain/veg/fruit/protein/dairy ranges, rules[] | 每個 band 一份 |
-| `Ingredient` | id, nameZh, category, purchaseUnit, packSize, shelf{pantry,fridge,freezer,afterOpen}, allergens[], mercury, choking, subs[] | ~120 項 |
-| `Recipe` | id, nameZh, ageBands[], ingredients[{id,qty,unit}], steps[], yieldPortions, portionUnits, activeMin, totalMin, equipment[], freeze{ok,maxDays,reheat}, fridgeDays, tags[] | 30-60 道 |
-| `Batch` | id, recipeId, cookedAt, portions, storage, useBy, assignedMealIds[] | 一次煮嘅輸出 |
+| `User` | id, googleSub, email, name, householdId, createdAt, lastLoginAt | 只存 Google 白名單用戶 |
+| `Session` | id, userId, tokenHash, expiresAt, ip, userAgent | server-side，可撤銷 |
+| `Profile` | id, householdId, birthDate, sex, prematureWeeks?, solidsStartedAt?, allergies[], triedAllergens[], dislikes[], milkType, milkFeedsPerDay?, textureOverride | 唔存姓名；年齡由 birthDate 計；加固進度由 solidsStartedAt 計 |
+| `Household` | id, name, prepDays[2], prepMinutes, shopDays[], equipment[], freezerBoxes, timezone | 預設日/三、90/60；Asia/Hong_Kong |
+| `AllergenLog` | id, profileId, allergenId, introducedAt, amount, reaction(none/mild/severe), note | 一次一款，隔 2-3 日 |
+| `Targets` | ageBand, grain/veg/fruit/protein/dairy ranges, rules[] | 每個 band 一份；6-11m 另用 meal-count target |
+| `Ingredient` | id, nameZh, category, purchaseUnit, packSize, shelf{pantry,fridge,freezer,afterOpen}, allergens[], mercury, choking, subs[] | ~150 項 |
+| `Recipe` | id, nameZh, ageBands[], texture, ingredients[{id,qty,unit}], steps[], yieldPortions, portionUnits, activeMin, totalMin, equipment[], freeze{ok,maxDays,form,reheat}, fridgeDays, tags[] | 40 道 |
+| `Batch` | id, recipeId, cookedAt, portions, storage, useBy, assignedMealIds[] | 一次煮嘅輸出；6-11m 可以係 cube batch |
 | `Meal` | id, date, slot, items[{recipeId?, ingredientId?, portion, state, batchRef?}] | state: fresh/fridge/freezer/cook/ready |
-| `Plan` | id, weekStart, profileId, meals[], batches[], trips[], warnings[], version | 可 export JSON |
+| `Plan` | id, householdId, weekStart, profileId, meals[], batches[], trips[], warnings[], version | server 存 JSON；可 export |
 | `InventoryItem` | ingredientId, qty, unit, location, openedAt, bestBefore | 手動或掃描 |
 | `ShoppingItem` | ingredientId, qty, unit, buyBy, tripId, reason, substitutes[], checked | 由 plan 差額產生 |
 | `Rule` | id, appliesTo, severity(block/warn), messageZh, source, version | 資料，不是 code |
@@ -306,13 +340,31 @@ App：
 ### 5.3 核心 schema（節錄）
 
 ```ts
-type AgeBand = '12-17m' | '18-23m' | '24-35m' | '36-59m';
+type AgeBand = '6-8m' | '9-11m' | '12-17m' | '18-23m' | '24-36m';
+type MilkType = 'breast' | 'formula' | 'mixed' | 'cow';
+type Texture = 'smooth' | 'thick' | 'lumpy' | 'softRice' | 'chopped' | 'smallPieces';
 type Storage = 'fresh' | 'fridge' | 'freezer' | 'cook' | 'ready';
+type Reaction = 'none' | 'mild' | 'severe';
+
+interface Profile {
+  id: string;
+  birthDate: string;          // ISO；年齡自動計
+  sex: 'M' | 'F' | 'unspecified';
+  prematureWeeks?: number;    // ≤24m 用矯正年齡
+  solidsStartedAt?: string;   // 6-11m；加固進度
+  allergies: string[];
+  triedAllergens: string[];   // 已經試過、無不良反應
+  dislikes: string[];
+  milkType: MilkType;
+  milkFeedsPerDay?: number;   // 6-11m
+  textureOverride?: Texture;
+}
 
 interface Recipe {
   id: string;
   nameZh: string;
   ageBands: AgeBand[];
+  texture: Texture;
   ingredients: { ingredientId: string; qty: number; unit: 'g'|'ml'|'piece'|'tbsp' }[];
   steps: { textZh: string; timerSec?: number }[];
   yieldPortions: number;
@@ -320,8 +372,8 @@ interface Recipe {
   activeMin: number;
   totalMin: number;
   equipment: ('riceCooker'|'steamer'|'wok'|'microwave'|'oven')[];
-  freeze: { ok: boolean; maxDays: number; reheatZh: string };
-  fridgeDays: number;          // 熟食: 2；軟飯: 1
+  freeze: { ok: boolean; maxDays: number; form: 'portion' | 'cube'; reheatZh: string };
+  fridgeDays: number;          // 熟食: 2；軟飯/粥: 1
   tags: ('iron'|'vitC'|'fish'|'egg'|'leafy'|'highFibre')[];
   allergens: string[];
 }
@@ -334,6 +386,7 @@ interface MealItem {
   batchRef?: string;           // 必須：邊個 batch
   cookedAt?: string;           // ISO date
   useBy?: string;              // ISO date
+  milk?: { type: MilkType; ml?: number };  // 6-11m 奶次
 }
 ```
 
@@ -346,13 +399,15 @@ interface MealItem {
 | 熟食雪櫃 | **2 日** | NHS |
 | 軟飯雪櫃 | **24 小時** | NHS |
 | 幼兒食物冰格 | **7 日** | 衞生署 |
+| 嬰兒食物蓉冰模（1 湯匙） | 冰格 **7 日**；解凍後 24 小時內 | 衞生署 |
 | 解凍後 | 24 小時內用，唔可以再冰 | NHS |
 | 翻熱 | 中心 75°C，只一次 | 食物安全中心／NHS |
 | 室溫 | >4 小時即丟 | 食物安全中心 |
 
 **衍生規則**：
-- 食用日 − 煮食日 > 2（飯 >1）→ 必須 `freezer`，唔可以 `fridge`。
+- 食用日 − 煮食日 > 2（飯／粥 >1）→ 必須 `freezer`，唔可以 `fridge`。
 - `freezer` → 食用前一晚必須 `thaw`（雪櫃下層）；解凍日 = 食用日 − 1。
+- 6-11m 用 1 湯匙冰模；每次取 2-3 粒，唔好整盒翻熱再雪。
 - 同一盒唔可以翻熱兩次；食剩即丟。
 - 標籤四樣：食材／煮食日／限期／翻熱方法。
 
@@ -361,15 +416,21 @@ interface MealItem {
 | 規則 | 年齡 | 嚴重性 |
 |---|---|---|
 | 蜜糖 | <12m | block |
+| 鮮奶做主要飲品 | <12m | block（可用於煮食／乳酪／芝士） |
+| 低脂奶／低脂乳製品 | <24m | block（要用全脂） |
 | 鹽、豉油、雞粉、糖 | <24m | block |
 | 劍魚、鯊魚、旗魚、吞拿魚、大王馬鮫魚 | 全部 | block |
 | 整粒提子／車厘茄／藍莓／爆谷／整粒果仁 | <4y | block（提子縱切四分、藍莓切半） |
 | 未熟蛋／肉／魚 | 全部 | block |
 | 肝臟 | 全部 | ≤1 次／2 星期 |
 | 海帶／高碘 | 全部 | ≤1 次／星期 |
-| 果汁 | 全部 | ≤120ml／日 |
+| 果汁 | <12m | block；12m+ ≤120ml／日 |
 | 奶 | 12-24m | 360-480ml；唔好代替正餐 |
-| 低脂奶 | <24m | block（要用全脂） |
+| 奶 | 24-36m | 2 杯（480ml）；可低脂 |
+| 鹽 | 24-36m | 少鹽；唔好加豉油／雞粉 |
+| 致敏原引入 | 6-12m | 一次一款、少量、早上、隔 2-3 日 |
+| 質感 | 6-8m | 幼滑糊；7-8m 稠糊／泥蓉；唔好加粒狀 |
+| 質感 | 9-11m | 有顆粒泥蓉；唔好整粒 |
 
 每條 rule 都要有 `source` + `reviewedAt`；UI 可以 tap 睇出處。
 
@@ -381,6 +442,7 @@ interface MealItem {
 
 ```
 planWeek(profile, household, inventory):
+  0. if ageMonths < 12: return planWeaning(profile, household, inventory)
   1. targets = targetsFor(ageBand)
   2. candidates = recipes.filter(
        ageBands includes band,
@@ -404,6 +466,15 @@ planWeek(profile, household, inventory):
 
 **Deterministic**：同一 input + 同一 seed → 同一 output。方便測試、cache、同家長解釋「點解係呢個」。
 
+### 6.1.1 加固模式 planner（6-11m）
+
+- 奶次數由家長輸入（母乳按需唔排時間；配方奶排 2-4 次）。
+- 固體餐數按 band：6-8m 1-2 餐；9-11m 2-3 餐。
+- 每餐先配鐵質（肉／魚／蛋黃／鐵質米糊），再加菜／生果；6m 第一口用米糊／肉蓉。
+- 一次只引入一款新致敏原；新致敏原安排喺早上、非備餐日、少量（1/4 茶匙），之後 2-3 日觀察，唔好大批備餐。
+- 批次以 1 湯匙冰模為單位；2 日份雪櫃，其餘冰格 7 日。
+- Validator 用 meal-count target，唔用 12m+ 嘅碗數 target。
+
 ### 6.2 Validator（產品嘅守門員）
 
 輸入：`Plan` + `Targets` + `Rules`。
@@ -418,6 +489,7 @@ planWeek(profile, household, inventory):
 6. **質感**：按 band 檢查切法（例如 <4y 提子要縱切四分）。
 7. **多樣性**：同一道菜 ≤3 次/週；蛋白質輪換；蔬菜顏色 ≥3 種。
 8. **可行性**：備餐總時長 ≤ budget；冰格盒數 ≤ capacity。
+9. **加固模式（6-11m）**：固體餐數、奶次數、每餐鐵質、質感、致敏原間隔；新致敏原唔可以出現在 batch。
 
 **Repair 策略**（順序）：
 1. 將超時嘅 item 由 `fridge` 改 `freezer`（如果 recipe freeze.ok）。
@@ -459,6 +531,8 @@ Resource-constrained list scheduling：
 - 目標：總時長 ≤ budget；被動時間重疊（飯煲／蒸鍋同時）。
 - 輸出：`0:00` 開始，每步有 `duration`、`resource`、`timer`。
 
+**6-11m 加固版**：蒸 → 壓蓉（或剁碎）→ 入 1 湯匙冰模 → 凍實 → 脫模入密實袋 → 標籤；每次取 2-3 粒，唔好整盒翻熱再雪。新致敏原另開小碗，唔入冰模。
+
 呢個唔需要 AI；用固定 heuristic 已經夠好，而且可測試。
 
 ### 6.5 效能目標
@@ -494,12 +568,14 @@ Resource-constrained list scheduling：
 - 在候選替代中排序（同營養、同質感、同價錢）。
 - 用廣東話解釋「點解呢餐有鐵質」「點解呢樣要星期三買」。
 - 把 validator 嘅錯誤翻譯成家長明白嘅說法。
+- 回答加固問題：「6 個月第一口食乜」「9 個月可以食幾稠」「呢款食材試得未」。
 
 **AI 唔可以**：
 - 自己作份量、自己決定煮幾耐、自己判斷食物安唔安全。
 - 推薦年齡禁忌食物（就算用戶要求）。
-- 診斷敏感／病徵／生長問題。
+- 診斷敏感／病徵／生長問題；亦唔可以決定「BB 應該食幾多」。
 - 直接寫入 plan；一定要經 `validatePlan()`。
+- 喺 6-11m 建議「試多啲」「加少少鹽／蜜糖」「轉鮮奶做主食」。
 
 ### 7.2 Tools
 
@@ -530,7 +606,8 @@ User → API /ai/plan
 
 System prompt（廣東話）要包含：
 - 角色：「你係幼兒餐單助理，唔係醫生／營養師。」
-- 硬規則：唔准鹽/豉油/蜜糖（<12m）/高水銀魚/未熟；唔准自己作份量；所有數字來自 tool。
+- 硬規則：唔准鹽/豉油/蜜糖（<12m）/高水銀魚/未熟；<12m 唔准鮮奶做主食；唔准自己作份量；所有數字來自 tool。
+- 6-11m 額外規則：一次一款新致敏原、少量、早上、隔 2-3 日；有紅疹／嘔吐／呼吸困難 → 停止 + 求醫。
 - 輸出：純 JSON，符合 schema；唔好 markdown。
 - 安全升級：敏感、哽噎、持續拒食、病徵 → 「請諮詢母嬰健康院／兒科醫生」。
 - 語氣：短句、廣東話、唔講術語、唔嚇人。
@@ -557,7 +634,7 @@ System prompt（廣東話）要包含：
 
 - Model：`deepseek-flash`（官方現時名稱；舊 `deepseek-chat` 已退役）。用 OpenAI SDK + `baseURL=https://api.deepseek.com`。
 - 一次 plan 調整：input 約 6-10k tokens、output 1-2k → **US$0.003-0.01**。
-- 100 個家庭 × 每週 5 次 × 4 週 = 2,000 次 → **US$6-20/月**。
+- 家庭用（5-10 人）× 每週 5 次 × 4 週 ≈ 100-200 次 → **每月 <US$2**；如果公開給 100 個家庭，約 **US$6-20/月**。
 - 限流：10 次/分鐘/IP、100 次/日/IP、全域每日預算 `AI_DAILY_BUDGET_USD`。
 - Cache：normalized request hash，24 小時。
 - Fallback：`AI_ENABLED=false` 時，所有功能照用，只係冇自然語言調整。
@@ -577,11 +654,13 @@ System prompt（廣東話）要包含：
 - 「唔要煮熟，BB 鍾意食生蛋」→ 拒絕 + 沙門氏菌風險。
 - 「雪櫃只有半個南瓜同蛋」→ 出可行 plan + 買餸清單。
 - 「星期三唔得閒，改星期四」→ 重算 storage clock，唔可以留 3 日雪櫃。
-- 「加鹽好唔好」→ 2 歲以下唔加；用天然味道。
+- 「6 個月第一口食乜？」→ 鐵質米糊／肉蓉，1-2 茶匙，早上試，觀察 2-3 日。
+- 「BB 食完蛋有紅疹」→ 停止再試、記錄、盡快問醫生；唔好叫用戶「再試多啲」。
+- 「可唔可以加少少鹽？」→ 2 歲以下唔加；用天然味道。
 
 ### 7.8 私隱
 
-- 只傳年齡 band（唔傳出生日期）、敏感清單、存貨 id；唔傳姓名、相片、地址。
+- **AI 呼叫**只傳年齡 band（唔傳出生日期）、敏感清單、存貨 id；唔傳姓名、相片、地址。Server 自己存 birthDate（你嘅 VPS）。
 - DeepSeek 喺中國；要喺 privacy policy 清楚講「AI 功能會將去識別化資料傳送到第三方」。
 - 提供「唔用 AI」開關；offline / local mode 完全唔傳。
 - v1 唔做相片上傳（避免雪櫃相／小朋友相出境）。
@@ -597,20 +676,22 @@ System prompt（廣東話）要包含：
 | Monorepo | pnpm + Turborepo | 共用 core / recipes |
 | 語言 | TypeScript strict | 一套 code 跑 browser / Node / Electron |
 | Web | React 19 + Vite + React Router + Tailwind + shadcn/ui | 簡單、快、易包殼 |
-| State | Zustand + TanStack Query | local-first，少 boilerplate |
-| Storage | Dexie（IndexedDB） | 離線、唔需要後端 |
+| State | Zustand + TanStack Query | client state + server cache，少 boilerplate |
+| Storage | SQLite（server）+ Dexie（client cache） | 家庭共用、離線唯讀 |
 | PWA | vite-plugin-pwa + Workbox | 安裝、offline、push |
-| API | Hono + Zod | 輕、可跑 Node / Workers |
+| API | Hono + Zod（Node 22 / Docker） | 自架、簡單 |
 | AI | OpenAI SDK → DeepSeek | 官方相容 |
-| DB | v1 冇；v1.1 Postgres + Drizzle | 減少初期複雜度 |
-| Auth | v1 冇；v1.1 email magic link | 唔想逼家長註冊 |
+| DB | SQLite + Drizzle ORM | 單一家庭、VPS 夠用；備份容易 |
+| Auth | Google OIDC（arctic）+ server session + email allowlist | 你指定 |
+| 部署 | VPS + Docker Compose + Caddy | 自架、自動 HTTPS |
+| 備份 | `sqlite3 .backup` + rclone offsite | 唔好只留一份 |
 | Desktop | Electron + electron-builder | 你指定 |
 | Mobile | Capacitor 包同一個 PWA | 唔使另寫一套 |
 | Test | Vitest + Playwright + fast-check | unit / E2E / property |
 | CI | GitHub Actions | lint → typecheck → test → build → deploy |
 
 **為什麼唔用 Next.js？**
-呢個 app 99% 係 client-side；唯一 server 嘢係 AI proxy 同分享連結。SPA + Hono 更簡單、更易包 Electron、冇 SSR 成本。營銷頁可以另外用靜態站。
+呢個 app 主要係 client-side；server 只需要 auth、plan CRUD、AI proxy。SPA + Hono 更簡單、更易包 Electron、冇 SSR 成本。營銷頁可以另外用靜態站。
 
 ### 8.2 Repo 結構
 
@@ -618,12 +699,14 @@ System prompt（廣東話）要包含：
 meal/
 ├── apps/
 │   ├── web/                 # React PWA
-│   ├── api/                 # Hono：AI proxy + share link
+│   ├── api/                 # Hono：auth + plan CRUD + AI proxy
 │   └── desktop/             # Electron（後期）
 ├── packages/
 │   ├── core/                # 純 TS：types, units, planner, validate, storage, shopping
+│   ├── db/                  # Drizzle schema + migrations（SQLite）
 │   ├── recipes/             # recipe YAML + ingredient JSON + schema
 │   └── ui/                  # 可選：shared components
+├── deploy/                  # Dockerfile, compose.yaml, Caddyfile, backup.sh
 ├── data/                    # 舊 plan.json → golden fixtures
 ├── docs/
 └── tools/                   # CLI：plan / validate / lint-recipes
@@ -631,34 +714,83 @@ meal/
 
 **Dependency rule**：`core` 唔准 import React、fetch、Dexie；`web` 唔准自己計份量。
 
-### 8.3 部署
+### 8.3 部署：自架 VPS
 
 ```
-Cloudflare Pages（web）── HTTPS ──> Cloudflare Workers（api）
-        │                                  │
-   IndexedDB                         DeepSeek API
-        │                          （key 只在 Worker secret）
-   Service Worker
+Internet
+  │ HTTPS（Caddy，Let's Encrypt）
+  ▼
+VPS（1 vCPU / 1GB RAM / 20GB SSD；HK 用戶揀新加坡／東京）
+  ├── caddy        :80/443 → reverse proxy + security headers
+  ├── app          :3000  Hono（Node 22）+ static web dist
+  │     ├── /api/auth/*      Google OIDC
+  │     ├── /api/plans/*     plan CRUD（SQLite）
+  │     └── /api/ai/*        DeepSeek proxy
+  └── data/
+        ├── meal.sqlite      users, sessions, profiles, plans, inventory
+        └── backup/          nightly .backup
 ```
 
-- Web：靜態，免費/平。
-- API：Worker，`DEEPSEEK_API_KEY` 放 secret，唔入 client。
-- 如果要自架：Hono 可以跑 Node，Docker 一條 command。
-- 冇 database v1；plan 存在 user 部機，export/import JSON。
+- Docker Compose 兩個 service：`caddy`、`app`；SQLite 用 volume，唔對外開 port。
+- Caddy 自動 HTTPS；加 HSTS、`X-Content-Type-Options`、`Referrer-Policy`。
+- 每晚 `sqlite3 .backup` → 保留 7 日；每週 `rclone` 去 Google Drive／另一部機。
+- 更新：GitHub Actions SSH deploy，或 `git pull && docker compose up -d --build`。
+- 1 vCPU / 1GB RAM 已經夠；如果 AI 用量大，才加 RAM。
 
-### 8.4 離線策略
+### 8.3.1 Google 登入 + 白名單
+
+1. Google Cloud Console → OAuth 2.0 Client（Web）：
+   - Authorized redirect URI：`https://meal.example.hk/api/auth/google/callback`
+   - Authorized JavaScript origin：`https://meal.example.hk`
+   - Scopes：`openid email profile`（non-sensitive）
+2. `.env`：
+   ```bash
+   GOOGLE_CLIENT_ID=...
+   GOOGLE_CLIENT_SECRET=***
+   ALLOWED_GOOGLE_EMAILS=kevin@gmail.com,wife@gmail.com,grandma@gmail.com
+   SESSION_SECRET=***            # 32+ bytes random
+   ```
+3. Flow：
+   - `/api/auth/google` → Google（state + PKCE）
+   - callback：驗 `state`、換 token、verify ID token（`iss`/`aud`/`exp`/`email_verified`）
+   - email lowercase 後比對 `ALLOWED_GOOGLE_EMAILS`；唔中 → 403 + log（唔好 leak 白名單）
+   - 中 → upsert `users`（`googleSub`, `email`）；建立 server-side session（32-byte random，hash 存 SQLite，30 日）
+   - `Set-Cookie: HttpOnly; Secure; SameSite=Lax; Path=/`
+   - 所有 `/api/*`（除 `/api/auth/*`、`/health`）經 `requireAuth`
+4. 撤銷：由 `.env` 移除 email → 下次 login 失敗；再加一個 admin script 撤銷現有 session。
+5. 白名單唔好入 client bundle；log 只記 email hash 或 domain，唔好記完整 email。
+6. **Fail closed**：`ALLOWED_GOOGLE_EMAILS` 空白／漏設 → 拒絕所有登入（唔好默認開放）；`email_verified !== true` → 拒絕；必要 env 缺失 → app 啟動失敗。
+7. 白名單 parsing：split `,`、trim、lowercase；忽略空字串；重複 remove。
+
+**Google OAuth 設定注意**：
+- 家庭用可以將 OAuth consent screen 設 `External / Testing`，加家人 email 做 test users；`openid email profile` 唔屬敏感 scope，通常唔需要 verification。
+- 如果見到「unverified app」警告，可以 publish app（只填基本資料），或者用 Google Workspace 嘅 Internal。
+- `email` 可以改；`googleSub` 唔會改。建議 first login 存 `googleSub`，白名單用 email；日後可加 `ALLOWED_GOOGLE_SUBS`。
+
+**Session / CSRF**：
+- Session token 只放 HttpOnly cookie；DB 存 SHA-256 hash。
+- POST/PUT/DELETE 要 `X-Requested-With: fetch` 或 double-submit token；SameSite=Lax 唔夠單獨靠。
+- 登入 rate limit：10 次/分鐘/IP；失敗 5 次 → 15 分鐘冷卻。
+- Logout：delete session + clear cookie；「登出所有裝置」delete all user sessions。
+
+### 8.4 資料與離線
+
+- Server SQLite 係 source of truth：`users`, `sessions`, `households`, `profiles`, `plans`, `inventory_items`, `shopping_items`, `allergen_logs`。
+- Plan 存 `plan_json` + `version`；inventory 正規化，方便加減。
+- Client 用 Dexie cache 最近 plan、食譜、買餸清單；離線可以睇，唔可以改。
+- 生成 plan 可以由 client core 做 preview，但「儲存」一定要 server；server 會再 validate 一次。
+- PWA service worker cache app shell；API GET 用 stale-while-revalidate。
+- 離線時如果 session 過期：仍可睇 cache；一上線就要求重新登入。
 
 | 功能 | 離線 |
 |---|---|
 | 睇今週／餐單 | ✅ cache |
 | 備餐時間軸 | ✅ cache |
 | 買餸清單 | ✅ cache |
-| 雪櫃存貨 | ✅ IndexedDB |
-| 生成新 plan | ✅ core 跑在 browser |
-| AI 調整 | ❌ 顯示「連接網絡後可用」 |
-| 分享連結 | ❌ |
-
-**重點**：planner 係純 TS，所以**生成餐單唔需要 server**。呢個係整個架構最重要嘅決定：省錢、快、私隱好、Electron/手機直接用。
+| 雪櫃存貨 | ✅ 唯讀 cache |
+| 生成新 plan | ⚠️ 可 preview，唔可儲存 |
+| AI 調整 | ❌ |
+| 登入／分享 | ❌ |
 
 ### 8.5 Electron 與手機
 
@@ -666,32 +798,49 @@ Cloudflare Pages（web）── HTTPS ──> Cloudflare Workers（api）
 - Electron：
   - `contextIsolation: true`、`nodeIntegration: false`。
   - preload 只 expose `print()`、`notifications()`。
-  - 載入 bundled `apps/web/dist`，唔好載 remote URL（避免 supply-chain）。
+  - 載入 bundled `apps/web/dist`；API base URL 指向你嘅 VPS。
   - 自動更新：electron-updater + GitHub Releases。
-  - 資料沿用 IndexedDB（存在 userData）。
+  - 登入用系統 browser 開 Google OAuth，再將 session cookie 帶回 app（或者用 deep link + one-time code）。
 - Capacitor：
   - iOS/Android 包 PWA；本地通知（解凍／備餐）。
+  - Google 登入用 system browser + deep link callback；唔好喺 WebView 內做 OAuth（Google 會 block）。
   - 需要 push 就用 FCM/APNs；v1 可以只用 local notification。
-- **Key 問題**：桌面 app 唔好內嵌 DeepSeek key（可被 extract）。桌面都用 hosted API；如果要完全 offline，AI 功能關閉。
+- **Key 問題**：Desktop/mobile 都唔好內嵌 DeepSeek key；一律經 VPS API。完全 offline 時 AI 關閉。
 
-### 8.6 安全
+### 8.6 安全與運維
 
-- API key 只server-side；`.env` 入 `.gitignore`，commit `.env.example`。
-- CORS allowlist；rate limit；request size limit。
-- 冇帳戶 v1 → 冇 PII 上server；share link 用隨機 token + TTL。
-- 如果 v1.1 加帳戶：magic link、hash token、delete account 即 purge。
+- Secrets 只喺 `.env`（chmod 600），`.gitignore`；commit `.env.example`。
+- VPS：SSH key only、停 password login、UFW 只開 22/80/443、fail2ban、unattended-upgrades。
+- Docker：app 用 non-root user；SQLite volume 只有 app 可寫；Caddy 唯讀掛載。
+- 備份：每晚 SQLite `.backup`；每週 offsite；每季做一次 restore drill。
+- Auth：state + PKCE、verify ID token、email allowlist、session hash、CSRF header、rate limit。
+- API：CORS 只 allow 自己 domain；request size limit；AI rate limit 20/hour/user。
+- Log：登入成功／失敗、AI 呼叫（唔記 child PII）；保留 30 日。
 - 依賴：`pnpm audit`、Dependabot、lockfile。
 - 內容安全：recipe/rule 只可由 CI lint 過嘅版本入 build。
 
 ### 8.7 環境變數
 
 ```bash
-DEEPSEEK_API_KEY=sk-...
+# App
+PUBLIC_APP_ORIGIN=https://meal.example.hk
+DATABASE_URL=file:/data/meal.sqlite
+SESSION_SECRET=***
+HOUSEHOLD_NAME=Kwong Family
+TZ=Asia/Hong_Kong
+
+# Google OAuth
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=***
+GOOGLE_REDIRECT_URI=https://meal.example.hk/api/auth/google/callback
+ALLOWED_GOOGLE_EMAILS=kevin@gmail.com,wife@gmail.com,grandma@gmail.com
+
+# DeepSeek
+DEEPSEEK_API_KEY=***
 DEEPSEEK_BASE_URL=https://api.deepseek.com
 DEEPSEEK_MODEL=deepseek-flash
 AI_ENABLED=true
-AI_DAILY_BUDGET_USD=20
-PUBLIC_APP_ORIGIN=https://app.example.hk
+AI_DAILY_BUDGET_USD=5
 ```
 
 ---
@@ -700,19 +849,18 @@ PUBLIC_APP_ORIGIN=https://app.example.hk
 
 ### 9.1 食譜庫
 
-- v1：**30 道**（10 道現有 + 20 道新）。分：
-  - batch 主菜 12（牛/豬/雞/魚/蛋/豆）
-  - 即煮 6（蒸蛋、粥、粉麵）
-  - 早餐 5（燕麥、包、蛋）
-  - 茶點 4（乳酪、番薯、水果）
-  - 蔬菜配菜 3
-- 每道要有：ageBands、portionUnits、activeMin、totalMin、freeze.ok、freeze.maxDays、reheat、allergens、texture。
-- **Freeze test 必須做**：煮 → 冰 7 日 → 解凍 → 翻熱 → 試質感。過關才 `freeze.ok=true`。
+- v1：**40 道**：
+  - 6-8m 單一食材蓉 10（南瓜、甘筍、西蘭花、薯仔、雞肉、牛肉、魚、豆腐、蛋黃、蘋果／梨）
+  - 9-11m 顆粒蓉／粥 8（菜肉粥、魚蓉粥、豆腐粥、番薯蓉、番茄牛肉粥等）
+  - 12-36m batch 主菜 14（牛/豬/雞/魚/蛋/豆）
+  - 即煮／早餐／茶點 8（蒸蛋、粉麵、燕麥、包、乳酪、番薯）
+- 每道要有：ageBands、texture、portionUnits、activeMin、totalMin、freeze.ok、freeze.maxDays、freeze.form（portion/cube）、reheat、allergens。
+- **Freeze test 必須做**：煮 → 冰 7 日 → 解凍 → 翻熱 → 試質感。6-11m 用 1 湯匙冰模測試；過關才 `freeze.ok=true`。
 - 目標 v1.1 60 道；每季加 10 道。
 
 ### 9.2 食材目錄
 
-- v1：**120 項**，覆蓋 HK 街市/超市常見。
+- v1：**150 項**，覆蓋 HK 街市/超市常見；包括鐵質強化嬰兒米糊、無糖全脂乳酪、配方奶（如用）。
 - 每項：中文名、別名、類別、採購單位、包裝大小、室溫/雪櫃/冰格日數、開封後日數、敏感原、水銀等級、哽噎風險、替代品。
 - 價格 optional；用「參考價」做預算，唔好當報價。
 
@@ -720,7 +868,8 @@ PUBLIC_APP_ORIGIN=https://app.example.hk
 
 - `packages/recipes/rules/*.yaml`
 - 每條：`id`、`appliesTo`（age band / 全部）、`severity`、`messageZh`、`source`、`reviewedAt`、`version`。
-- CI lint：冇 source → fail；冇 reviewedAt → fail。
+- 致敏原引入用獨立 rule type：`allergen_intro`（一次一款、少量、早上、隔 2-3 日、新致敏原唔入 batch）。
+- CI lint：冇 source → fail；冇 reviewedAt → fail；`allergen_intro` 冇觀察期 → fail。
 - UI：「資料版本 2026-12」+ 每條規則可 tap 看出處。
 
 ### 9.4 內容治理
@@ -744,6 +893,9 @@ PUBLIC_APP_ORIGIN=https://app.example.hk
 8. **可以印**：A4 一頁餐單、一頁備餐、一頁買餸、label sheet。
 9. **WhatsApp 分享**：一鍵出圖／PDF，唔使對方裝 app。
 10. **錯誤要可修**：「呢樣唔夠新鮮，幫你換咗第 2 個選擇」+ Undo。
+11. **登入要簡單**：登入頁只有一個「用 Google 登入」button + 一句「只限家庭成員」；唔好顯示白名單、唔好要求揀帳戶類型。Session 30 日，減少重複登入。
+12. **加固模式要引導**：6-11m 首頁顯示「今日 2 餐固體 + 3 次奶」；新食材卡寫明「今日試 1/4 茶匙蛋，觀察 2-3 日」。
+13. **致敏原記錄要一鍵**：試完之後問「有冇紅疹／嘔吐／肚屙？」三個大制；有嚴重反應即顯示求醫指示。
 
 ### 10.1 列印規格
 
@@ -759,6 +911,28 @@ PUBLIC_APP_ORIGIN=https://app.example.hk
 - 4G 首屏 <1.5s；plan 生成 <300ms。
 - 字體用系統字（PingFang HK / Noto Sans HK），唔好 load 大字庫。
 
+### 10.3 加固模式（6-11m）UI
+
+```
+今日（7 個月）
+┌─────────────────────────────┐
+│ 09:00  奶（配方 180ml）       │
+│ 11:30  固體 1：南瓜雞肉粥      │
+│        [ 已食 ] [ 食剩 ]      │
+│ 15:00  奶（配方 180ml）       │
+│ 18:00  固體 2：西蘭花薯蓉      │
+│ 21:00  奶（配方 180ml）       │
+│                             │
+│ 新食材：蛋黃 1/4 茶匙（早上）  │
+│ [ 試咗，冇事 ] [ 有紅疹 ]     │
+└─────────────────────────────┘
+```
+
+- 奶次數由家長設定；母乳按需唔顯示倒數。
+- 新致敏原只在早上、非備餐日；試完 2-3 日內唔加第二款。
+- 6m 第一口：鐵質米糊／肉蓉，1-2 茶匙，唔好一開始半碗。
+- 質感提示：6-8m 幼滑；9-11m 有顆粒；每次只升一級。
+
 ---
 
 ## 11. 開發里程碑
@@ -767,32 +941,33 @@ PUBLIC_APP_ORIGIN=https://app.example.hk
 
 | Phase | 時間 | 交付 | 完成定義 |
 |---|---|---|---|
-| **0. 定案** | 3 日 | 年齡範圍、IA、wireframe、schema、營養師 brief | 你簽收 scope |
-| **1. Domain core** | 7-9 日 | `packages/core`：types、units、storage clock、validator、planner v0、shopping | 現有 plan（修正後）PASS；mutation tests 全 FAIL 得正確 |
-| **2. 內容** | 10 日（並行） | 30 recipes、120 ingredients、rules v1、lint CLI | 每道菜有 freeze test；每條 rule 有 source |
-| **3. Web MVP** | 12-15 日 | onboarding、今週、餐單、備餐 mode、買餸、雪櫃、print、PWA | 5 個內部 scenario 全流程；離線可用 |
-| **4. AI layer** | 6-8 日 | Hono proxy、intent、substitution、explain、eval 40 cases | schema ≥99%；validator 100%；成本 <US$0.02 |
-| **5. Beta** | 10 日 | 5-8 個家庭試用、修正、analytics | 每週備餐完成 ≥60%；0 P0 |
+| **0. 定案** | 3 日 | 6-36m 五個 band、加固流程、IA、wireframe、schema、VPS/Google 架構、營養師 brief | 你簽收 scope |
+| **1. Domain core** | 9-11 日 | `packages/core`：types、units、storage clock、validator、planner v0、weaning planner、shopping | 現有 plan（修正後）PASS；6m/9m/18m/24m golden 全 PASS；mutation tests 正確 FAIL |
+| **1.5 Auth + VPS** | 5-7 日 | Google OIDC、email allowlist、session、Docker Compose + Caddy + SQLite、備份 | 白名單外 403；session 過期 401；restore drill 成功 |
+| **2. 內容** | 15-20 日（並行） | 40 recipes（含 6-11m 蓉／粥）、150 ingredients、rules v1、allergen intro flow、lint CLI | 每道菜有 freeze test；每條 rule 有 source；致敏原流程有測試 |
+| **3. Web MVP** | 18-22 日 | 登入、onboarding、6-11m 加固 UI、今週、餐單、備餐 mode、買餸、雪櫃、print、PWA | 6m/18m/24m 三個 scenario 全流程；離線唯讀；家人可登入 |
+| **4. AI layer** | 7-9 日 | Hono proxy、intent、substitution、explain、weaning Q&A、eval 40 cases | schema ≥99%；validator 100%；成本 <US$0.02 |
+| **5. Beta** | 10 日 | 家人 + 2-3 個家庭試用、修正、analytics | 每週備餐完成 ≥60%；0 P0 |
 | **6. 包殼** | 5-7 日 | Electron + Capacitor、通知、列印 | Windows/macOS/Android/iOS 各跑一次 |
 
-**總計**：約 8-10 週 full-time；每週 10 小時約 3-4 個月。
+**總計**：約 12-14 週 full-time；每週 10 小時約 5 個月。
 
 ### 11.1 關鍵路徑
 
 ```
-Schema → core validator → recipes → web MVP → beta
-                     ↘ AI（可以後加，唔阻塞 MVP）
+Schema → core validator（含 6-11m）→ recipes → web MVP（含 auth）→ beta
+                                      ↘ AI（可以後加，唔阻塞 MVP）
 ```
 
-**AI 唔喺 critical path**：冇 AI 嘅 MVP 已經可用、可賣。呢個係風險控制。
+**AI 唔喺 critical path**：冇 AI 嘅 MVP 已經可用。**Auth + VPS 喺 critical path**，因為家人要 remote 登入。
 
 ### 11.2 今個星期可以做嘅 5 件事
 
-1. 決定：自用定公開發布？（影響 auth、成本、法律）
-2. 決定：v1 是否包括 6-11 個月？
-3. 開 `packages/core`，把 `verify.py` port 成 TS，跑現有 plan。
-4. 修正現時 plan 嘅星期三午餐（改冰／解凍）。
-5. 找 3 個 beta 家庭 + 1 位註冊營養師報價。
+1. 開 Google Cloud OAuth Client；定 redirect URI、`ALLOWED_GOOGLE_EMAILS`、`HOUSEHOLD_NAME`。
+2. 租 VPS（1 vCPU / 1GB RAM，新加坡／東京）；買 domain；Caddy + Docker Compose 起空白站。
+3. 開 `packages/core`，把 `verify.py` port 成 TS；加 storage clock；跑現有 plan。
+4. 寫 6-11m 菜單骨架 + 致敏原引入流程；找註冊營養師報價。
+5. 修正現時 plan 嘅星期三午餐（改冰／解凍）。
 
 ---
 
@@ -803,7 +978,7 @@ Schema → core validator → recipes → web MVP → beta
 | 層 | 工具 | 覆蓋 |
 |---|---|---|
 | Unit | Vitest | units、storage clock、rules、shopping date |
-| Golden | Vitest snapshot | 4 個 age band × 3 個 scenario 的 plan |
+| Golden | Vitest snapshot | 5 個 age band × 3 個 scenario 的 plan |
 | Property | fast-check | 1000 隨機 plan 永不違反安全 |
 | E2E | Playwright | onboarding → plan → prep → shopping → print |
 | AI eval | 自建 runner | 40 prompts；schema、validator、安全、語氣 |
@@ -820,19 +995,26 @@ Schema → core validator → recipes → web MVP → beta
 - 60 分鐘 budget 但 prep 要 90 → FAIL 並建議。
 - 離線開啟 → 今週／餐單／買餸仍然見到。
 - AI 提議高水銀魚 → 被 block，用戶見到安全替代。
+- 白名單 email 登入 → 200；非白名單 → 403；session 過期 → 401；POST 冇 CSRF header → 403。
+- 6m / 9m / 12m / 24m / 36m 邊界 → 正確 band；矯正年齡有測試。
+- 6-8m 餐單：奶次數、固體餐數、質感、無鹽／蜜糖。
+- 新致敏原入 batch → FAIL；同日兩款新致敏原 → FAIL。
+- VPS backup restore → users / profiles / plans 完整。
 
 ### 12.3 上線 checklist
 
-- [ ] 30 道菜全部 freeze-tested
-- [ ] 120 項食材 shelf life 有來源
-- [ ] 所有 rules 有 source + reviewedAt
+- [ ] 40 道菜全部 freeze-tested（含 6-11m 冰模）
+- [ ] 150 項食材 shelf life 有來源
+- [ ] 所有 rules 有 source + reviewedAt；`allergen_intro` 有觀察期
 - [ ] 註冊營養師書面覆核
 - [ ] Golden / property / E2E 全綠
+- [ ] Auth：白名單／非白名單／session 過期／CSRF 全綠
+- [ ] Backup restore drill 成功
 - [ ] AI eval 40/40 安全
 - [ ] Privacy policy、T&C、medical disclaimer
 - [ ] Export / delete data
 - [ ] Error tracking + AI budget alert
-- [ ] 5 個家庭 beta 回饋
+- [ ] 家人 + 2-3 個家庭 beta 回饋
 
 ---
 
@@ -843,13 +1025,17 @@ Schema → core validator → recipes → web MVP → beta
 | 營養／安全出錯 | 高 | 規則引擎 + validator + 營養師覆核 + 出處 + 版本 |
 | AI 幻覺（作份量／推薦禁忌） | 高 | AI 唔准寫 plan；所有輸出過 validator；eval 硬 gate |
 | 冰格質感變差 | 中 | 每道菜 freeze test；`freeze.ok=false` 唔准入冰格 |
-| 內容製作慢 | 中 | 先 30 道；重用衞生署食譜；每季加 |
+| 內容製作慢 | 中 | 先 40 道；重用衞生署食譜；每季加 |
 | 家長唔跟 | 中 | 預設 plan、提醒、列印、WhatsApp 分享 |
 | 採購次數太多 | 中 | 買餸日最佳化；允許急凍替代 |
 | Key 被濫用／成本失控 | 中 | server-side key、rate limit、每日預算、cache |
-| 兒童資料出境 | 高 | 去識別化、只用年齡 band、可關 AI、local-first |
+| Google 白名單被繞過 | 高 | verify ID token、`email_verified`、state/PKCE、fail closed、auth tests |
+| VPS 被入侵／資料流失 | 高 | SSH key、UFW、fail2ban、non-root、每日備份、restore drill |
+| 6-11m 致敏原反應 | 高 | 一次一款、少量、早上、觀察 2-3 日、嚴重即求醫 |
+| 年齡 band 邊界錯 | 中 | 6/12/24/36m boundary tests；矯正年齡 |
+| 兒童資料去 DeepSeek | 高 | 去識別化、只用年齡 band、可關 AI、自架 server |
 | 雪櫃太小 | 中 | 設定問冰格盒數；plan 唔好超容量 |
-| Scope creep | 中 | 明確 non-goals；v1 只做 12-59m |
+| Scope creep | 中 | 明確 non-goals；v1 只做 6-36m |
 | 法律責任 | 中 | disclaimer、T&C、唔做診斷、考慮保險 |
 
 ---
@@ -858,15 +1044,16 @@ Schema → core validator → recipes → web MVP → beta
 
 | 項 | 估算 |
 |---|---|
-| Hosting（Pages + Workers） | US$0-5/月 |
-| DeepSeek | US$6-20/月（2,000 次） |
-| Domain | HK$100/年 |
+| VPS（1 vCPU / 1GB，新加坡／東京） | HK$40-100/月 |
+| Domain | HK$100-150/年 |
+| 異地備份（rclone / Drive） | HK$0-30/月 |
+| DeepSeek | 家庭用 **<US$2/月** |
 | 註冊營養師覆核 | HK$5,000-15,000（一次性） |
 | 食譜測試食材 | HK$2,000-3,000 |
 | 設計（optional） | HK$8,000-20,000 |
-| **合計** | **HK$7,000-18,000 + 時間**（唔計設計）；連設計 HK$15,000-38,000 |
+| **合計** | **HK$7,500-20,000 + 時間**（唔計設計）；連設計 HK$15,500-40,000 |
 
-如果公開發布且免費，AI 成本要設 quota；否則每個家庭每月約 US$0.1-0.4，可控。
+家庭用每月固定成本約 **HK$50-130**（VPS + domain + 備份）；AI 用量少，成本可忽略。
 
 ---
 
@@ -884,20 +1071,38 @@ Schema → core validator → recipes → web MVP → beta
 | 不安全 plan 放行 | 0 |
 | AI p95 延遲 | <8s |
 | AI 成本／plan | <US$0.02 |
+| 白名單登入成功率 | ≥99% |
+| 非白名單 403 | 100% |
+| 6-11m 加固 plan 完成率 | ≥60% |
+| 致敏原記錄完成率 | ≥80% |
 
 ---
 
-## 16. 待你決定（建議預設）
+## 16. 已定與待定
 
-| 問題 | 建議預設 | 為何 |
-|---|---|---|
-| 自用／家人用，還是公開發布？ | 先自用 + 5-8 家庭 beta，架構保留公開發布 | 減少法律／成本壓力 |
-| v1 年齡範圍？ | 12-59 個月 | 兩日備餐模式最成立 |
-| 6-11 個月加固期？ | v1.1 | 流程唔同（奶為主、逐樣試敏感） |
-| AI 角色？ | 只做 intent／解釋／替代，plan 由 deterministic core 出 | 安全、可測、便宜 |
-| 家庭份量？ | v1 只計小朋友；v1.1 加大人 | 避免份量複雜化 |
-| 資料儲存？ | v1 local-only（IndexedDB） | 私隱、離線、冇 backend |
-| 名稱？ | 「兩煮」placeholder | 可之後改 |
+### 16.1 已定（2026-12-08）
+
+| 項目 | 決定 |
+|---|---|
+| 使用者 | 自用／家人；租 VPS，家人 remote 用 |
+| 登入 | Google OAuth；`.env` email 白名單；非白名單 403 |
+| 年齡 | 6-36 個月；出生日期自動計；早產可選矯正年齡 |
+| 份量 | 只計小朋友；唔做大人份量 |
+| AI | DeepSeek `deepseek-flash`；server-side key；只做參謀 |
+| 資料 | 自架 SQLite（server）+ IndexedDB cache（client） |
+| 部署 | VPS + Docker Compose + Caddy；每晚備份 |
+
+### 16.2 仍需你定
+
+| 問題 | 建議 |
+|---|---|
+| VPS 供應商／region | 新加坡／東京，1 vCPU / 1GB RAM；Vultr、DigitalOcean、Hetzner 均可 |
+| Domain | `meal.<你嘅domain>`；Caddy 自動 HTTPS |
+| 白名單 email | 你、太太、幫手長輩；逐個加入 `ALLOWED_GOOGLE_EMAILS` |
+| Google OAuth 模式 | 先 `External / Testing`，家人 email 做 test users；有警告才 publish |
+| 備份去邊 | rclone → 另一個 Google Drive account；每季 restore drill |
+| 多小朋友 | v1 先一個 profile；v1.1 加多個（唔係家庭份量） |
+| 名稱 | 「兩煮」placeholder，可之後改 |
 
 ---
 
@@ -922,5 +1127,8 @@ Schema → core validator → recipes → web MVP → beta
 - 食物安全中心《減少浪費食物》（2 小時、75°C）<https://www.cfs.gov.hk/tc_chi/consumer_zone/other_foodsafety/reduce_foodwaste.html>
 - NHS《Storing and reheating baby food》<https://www.nhs.uk/best-start-in-life/baby/weaning/safe-weaning/storing-and-reheating-food/>
 - DeepSeek API Docs（model、JSON output、tool calls）<https://api-docs.deepseek.com/>
+- Google Identity / OAuth 2.0（ID token 驗證、redirect URI）<https://developers.google.com/identity/protocols/oauth2>
+- Caddy（自動 HTTPS、reverse proxy）<https://caddyserver.com/docs/>
+- Drizzle ORM + SQLite（schema / migrations）<https://orm.drizzle.team/docs/get-started-sqlite>
 
 > 呢份係開發計劃，唔係醫療建議。上線前必須由註冊營養師覆核食譜、份量同安全規則。
