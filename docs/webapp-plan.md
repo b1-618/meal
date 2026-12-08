@@ -1229,7 +1229,7 @@ pnpm refdata:build
 | **5. Beta** | 10 日 | 家人 + 2-3 個家庭試用、修正、analytics | 每週備餐完成 ≥60%；0 P0 |
 | **6. 包殼** | 5-7 日 | Electron + Capacitor、通知、列印 | Windows/macOS/Android/iOS 各跑一次 |
 
-**總計**：約 12-14 週 full-time；每週 10 小時約 5 個月。
+**總計**：約 12-14 週 full-time；如果 5 個 band 要逐條營養師 review，預留 +1-2 週。每週 10 小時約 5 個月。
 
 ### 11.1 關鍵路徑
 
