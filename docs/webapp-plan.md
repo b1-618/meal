@@ -1,6 +1,6 @@
 # 兒童備餐 Web App 開發計劃
 
-> 版本：v0.2（2026-12-08）｜工作名稱：**兩煮**（煮兩日，食七日）
+> 版本：v0.2（2026-12-08）｜中文名：**一週二煮**（煮兩日，食七日）｜英文名：待定
 > 目標：把現時一份寫死嘅 18 個月餐單，變成一個**6-36 個月、按年齡、按雪櫃存貨、按備餐日**自動出餐單嘅自架 Web App；家人用 Google 登入，白名單在 `.env`；先 Web，之後 Electron 桌面殼 + 手機殼。
 
 ---
@@ -254,7 +254,7 @@ App 要自動出：
 
 ```
 ┌─────────────────────────────┐
-│ 兩煮            12月8日 星期一 │
+│ 一週二煮        12月8日 星期一 │
 │                             │
 │ 今晚食                        │
 │ ┌─────────────────────────┐ │
@@ -1513,7 +1513,7 @@ Schema → ref_data + core validator（含 6-11m）→ recipes → web MVP（含
 | 備份去邊 | rclone → 另一個 Google Drive account；每季 restore drill |
 | ref_data 覆核 | 註冊營養師逐個 band 簽名；改動要 bump version |
 | 多小朋友 | v1 先一個 profile；v1.1 加多個（唔係家庭份量） |
-| 名稱 | 「兩煮」placeholder，可之後改 |
+| 名稱 | 中文：一週二煮；英文名待定（TwiceTable / Seven & Two / Two Pots / Batch Twice / Little Batch） |
 
 ---
 
