@@ -8,7 +8,7 @@
   4) 每星期魚類次數（DHA／碘）
   5) 備餐份數是否夠用
   6) 冰格規矩：除軟飯／通粉外，冰格只可以有「生料包」；生包唔可以標成熟食
-  7) 小朋友唔食甘荀／紅蘿蔔：全個餐單唔可以出現
+  7) 小朋友唔食嘅嘢：甘荀／紅蘿蔔、免治肉，全個餐單唔可以出現
 
 用法： python3 verify.py
 有任何一項 FAIL，exit code = 1
@@ -26,6 +26,7 @@ VITC_FRUITS = ["橙", "草莓", "藍莓", "木瓜", "火龍果", "奇異果", "�
 FISH = ["三文魚", "蒸魚", "魚肉", "鱸魚", "鯇魚", "紅衫魚"]
 MEAT = ["牛肉", "豬肉", "雞肉", "肉餅", "蛋", "豆腐", "三文魚", "蒸魚"]
 CARROT = ["甘荀", "紅蘿蔔", "胡蘿蔔"]          # 小朋友唔食，全單禁止
+NO_MINCE = ["免治", "肉餅", "肉碎", "絞肉", "碎肉"]  # 小朋友唔食免治肉
 GRAIN_EXEMPT = ["軟飯", "菜飯", "通粉", "意粉"]  # 可以煮熟放冰格嘅例外
 
 RAW_MARK = "【生包】"
@@ -213,15 +214,17 @@ if missing_steam:
 
 print()
 print("=" * 78)
-print("7. 小朋友唔食嘅嘢（甘荀／紅蘿蔔）")
+print("7. 小朋友唔食嘅嘢（甘荀／紅蘿蔔／免治肉）")
 print("=" * 78)
-carrot_hits = [(d, m, i["food"]) for d, m, i in all_items() if any(c in i["food"] for c in CARROT)]
-if carrot_hits:
-    for d, m, f in carrot_hits:
-        fails.append(f"{d} {m} 有甘荀：{f}")
-        print(f"  ✗ {d} {m}：{f}")
+bad_food = [(d, m, i["food"], "甘荀") for d, m, i in all_items() if any(c in i["food"] for c in CARROT)]
+bad_food += [(d, m, i["food"], "免治肉") for d, m, i in all_items() if any(c in i["food"] for c in NO_MINCE)]
+if bad_food:
+    for d, m, f, why in bad_food:
+        fails.append(f"{d} {m} 有{why}：{f}")
+        print(f"  ✗ {d} {m}：{f}（{why}）")
 else:
     print("  PASS  全個星期冇甘荀／紅蘿蔔（改用南瓜蓉）")
+    print("  PASS  全個星期冇免治肉（改用豬柳／牛柳薄片、雞髀肉粒）")
 
 print()
 print("=" * 78)
